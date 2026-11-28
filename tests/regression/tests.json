@@ -677,6 +677,11 @@
                 "readp3": ["not-null(a)", "ptr-upper-bound-deref(a, 3, op:indexpi, typ: int)"],
                 "readn": ["not-null(a)", "buffer(a,size:(n * 4):int)", "int-underflow(n, 1, op:minusa, ikind: iint)", "ptr-lower-bound(a, (n - 1):int, op:indexpi, typ: int)"]
             }
+        },
+        {
+            "filename": "escaped_local_unknown_store.c",
+            "description": "Issue #79 follow-up, analyzer issues: a local whose address escaped (g = &x) is an address-taken local, modeled as a memory variable, and is abstracted at a store with an unknown target (*g = 2 after a call), so a[x] (int a[2]) stays open in f; in the control f_control x does not escape, the store cannot write it, and a[x] is safe; the stack-address-escape of &x into g is a violation",
+            "expected": {"safe": 20, "open": 11, "violation": 1}
         }
     ]
 }
