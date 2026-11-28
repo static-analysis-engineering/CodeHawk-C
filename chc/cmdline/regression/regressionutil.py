@@ -32,10 +32,12 @@ import os
 import subprocess
 import shutil
 import sys
+import tempfile
 
-from typing import Any, Dict, List, NoReturn
+from typing import Any, Dict, List, NoReturn, TYPE_CHECKING
 
 from chc.app.CApplication import CApplication
+from chc.linker.CLinker import CLinker
 from chc.cmdline.AnalysisManager import AnalysisManager
 from chc.cmdline.ParseManager import ParseManager
 from chc.proof.ConsolidatedStatus import ConsolidatedStatus
@@ -43,6 +45,11 @@ from chc.reporting.VerificationReport import (
     VerificationReport, findings_tostring)
 
 import chc.util.fileutil as UF
+
+if TYPE_CHECKING:
+    from chc.app.CFile import CFile
+    from chc.app.CFunction import CFunction
+    from chc.proof.OutputParameterStatus import OutputParameterStatus
 
 
 def print_error(m: str) -> None:
@@ -96,6 +103,9 @@ def run_regression_test_file(
         print_error(str(e.wrap()))
         exit(1)
 
+    if testspec.get("project", False):
+        return run_regression_test_project(testspec, loglevel=loglevel)
+
     cfilename = testspec.get("filename", "?")
 
     def returnmsg(s: str) -> str:
@@ -108,7 +118,8 @@ def run_regression_test_file(
     cfilename = cfilename_c[:-2]
     projectname = cfilename
 
-    po_cmd = "undefined-behavior-primary"
+    # optional: "analysis": "outputparameters" (default: undefined-behavior)
+    po_cmd = testspec.get("analysis", "undefined-behavior") + "-primary"
     analysisdomains = "llrvisp"
 
     parsemanager = ParseManager(
@@ -195,9 +206,128 @@ def run_regression_test_file(
                              + str(k + 1) + ")")
         am.reset_tables(cfile)
 
+    return returnmsg(check_expectations(
+        testspec, capp, list(cfile.get_functions()), cfilename))
+
+
+def run_regression_test_project(
+        testspec: Dict[str, Any],
+        loglevel="WARNING") -> str:
+    """Run a multi-file regression test: filename is a directory in the
+    regression test directory that holds the source files listed in files
+    (relative to that directory). The compile commands are created here (with
+    absolute paths), so that no generated file is part of the test; the
+    files are parsed, linked, and analyzed as a project, in the same rounds
+    as c-project analyze."""
+
+    projectname = testspec.get("filename", "?")
+
+    def returnmsg(s: str) -> str:
+        return projectname.ljust(32) + "[" + s.ljust(50) + "]"
+
+    projectpath = os.path.join(UF.get_regression_test_path(), projectname)
+    if not os.path.isdir(projectpath):
+        return returnmsg("Failed: project directory not found")
+    projectpath = os.path.abspath(projectpath)
+    targetpath = projectpath
+    contractpath = os.path.join(projectpath, "cch_contracts")
+
+    compilecommands: List[Dict[str, Any]] = [
+        {"directory": projectpath,
+         "file": os.path.join(projectpath, f),
+         "arguments": ["gcc", "-c", os.path.join(projectpath, f)]}
+        for f in testspec.get("files", [])]
+    if len(compilecommands) == 0:
+        return returnmsg("Failed: no files listed")
+
+    # optional: "analysis": "outputparameters" (default: undefined-behavior)
+    po_cmd = testspec.get("analysis", "undefined-behavior") + "-primary"
+    analysisdomains = "llrvisp"
+
+    parsemanager = ParseManager(
+        projectpath,
+        projectname,
+        targetpath,
+        verbose=False,
+        tgtplatform=testspec.get("tgtplatform"),
+        contractpath=contractpath)
+    parsemanager.remove_semantics()
+    parsemanager.initialize_paths()
+    # the parser saves the compile commands file with the results: write it
+    # outside the test directory
+    ccdir = tempfile.mkdtemp(prefix="chc-regression-")
+    ccfile = os.path.join(ccdir, "compile_commands.json")
+    try:
+        with open(ccfile, "w") as fp:
+            json.dump(compilecommands, fp, indent=2)
+        if parsemanager.parse_with_ccommands(
+                compilecommands, compilecommandsfile=ccfile) != 0:
+            return returnmsg("Error in parsing")
+    except (OSError, UF.CHCError) as e:
+        return returnmsg("Failed: Error in parsing: " + str(e))
+    finally:
+        shutil.rmtree(ccdir, ignore_errors=True)
+    parsemanager.save_semantics()
+
+    try:
+        UF.check_cch_semantics(projectpath, projectname, deletesemantics=True)
+    except UF.CHError as e:
+        return returnmsg("Failed: " + str(e))
+
+    capp = CApplication(
+        projectpath, projectname, targetpath, contractpath,
+        keep_system_includes=True)
+
+    def save_xrefs(f: "CFile") -> None:
+        capp.indexmanager.save_xrefs(
+            capp.projectpath, projectname, f.cfilepath, f.cfilename, f.index)
+
+    linker = CLinker(capp)
+    linker.link_compinfos()
+    linker.link_varinfos()
+    capp.iter_files(save_xrefs)
+    linker.save_global_compinfos()
+
+    capp = CApplication(
+        projectpath, projectname, targetpath, contractpath,
+        keep_system_includes=True)
+    am = AnalysisManager(
+        capp,
+        verbose=False,
+        collectdiagnostics=False,
+        keep_system_includes=True)
+
+    try:
+        am.create_app_primary_proofobligations(po_cmd=po_cmd, processes=1)
+        capp.reinitialize_tables()
+        capp.collect_post_assumes()
+        am.generate_and_check_app(analysisdomains, 0, processes=1)
+        capp.reinitialize_tables()
+        capp.update_spos()
+        for k in range(5):
+            capp.update_spos()
+            am.generate_and_check_app(analysisdomains, k + 1, processes=1)
+            capp.reinitialize_tables()
+    except UF.CHError as e:
+        return returnmsg("Failed in analysis: " + str(e))
+
+    fns: List["CFunction"] = [
+        fn for cfile in capp.cfiles for fn in cfile.get_functions()]
+    return returnmsg(check_expectations(testspec, capp, fns, projectname))
+
+
+def check_expectations(
+        testspec: Dict[str, Any],
+        capp: CApplication,
+        fns: List["CFunction"],
+        cfilename: str) -> str:
+    """Return the result message of checking the expected results of the
+    test specification against the proof obligations of the functions
+    (all functions of the file or of the project)."""
+
     statusresults: Dict[str, int] = {}
 
-    for fn in cfile.get_functions():
+    for fn in fns:
         ppos = fn.get_ppos()
         for ppo in ppos:
             statusresults.setdefault(ppo.status, 0)
@@ -220,12 +350,91 @@ def run_regression_test_file(
     else:
         resultmsg = "Passed " + ("." * 43)
 
+    # optional (project tests): number of primary proof obligations per file
+    # (file name relative to the project directory, without extension)
+    expectedfileppos = testspec.get("expected-file-ppos", {})
+    if resultmsg.startswith("Passed") and len(expectedfileppos) > 0:
+        fileppos: Dict[str, int] = {}
+        for fn in fns:
+            fileppos.setdefault(fn.cfile.name, 0)
+            fileppos[fn.cfile.name] += len(fn.get_ppos())
+        for (f, c) in expectedfileppos.items():
+            if fileppos.get(f, 0) != c:
+                resultmsg = (
+                    "Failed: Expected " + str(c) + " ppos in " + f
+                    + ", but found " + str(fileppos.get(f, 0)))
+                break
+
+    # optional: number of primary proof obligations per predicate (all
+    # functions), e.g., {"output_parameter-no-escape": 0}; a predicate with
+    # expected count 0 must not occur
+    expectedpreds = testspec.get("expected-predicates", {})
+    if resultmsg.startswith("Passed") and len(expectedpreds) > 0:
+        predcounts: Dict[str, int] = {}
+        for fn in fns:
+            for ppo in fn.get_ppos():
+                predcounts.setdefault(ppo.predicate_name, 0)
+                predcounts[ppo.predicate_name] += 1
+        for (p, c) in expectedpreds.items():
+            if predcounts.get(p, 0) != c:
+                resultmsg = (
+                    "Failed: Expected " + str(c) + " " + p
+                    + ", but found " + str(predcounts.get(p, 0)))
+                break
+
+    # optional: api assumptions per function, as {"function": [predicates]}
+    # (the printed form of the predicates, in any order); distinguishes a
+    # proof obligation discharged against a declared precondition from one
+    # delegated to the api (both have status safe)
+    expectedapi = testspec.get("expected-api-assumptions", {})
+    if resultmsg.startswith("Passed") and len(expectedapi) > 0:
+        fnapis: Dict[str, List[str]] = {}
+        for fn in fns:
+            fnapis[fn.name] = sorted(
+                str(a.predicate) for a in fn.api.api_assumptions.values())
+        for (f, preds) in expectedapi.items():
+            if fnapis.get(f) != sorted(preds):
+                resultmsg = "Failed: api assumptions of " + f + " differ"
+                print_error(
+                    cfilename + ": api assumptions of " + f + ": expected "
+                    + str(sorted(preds)) + ", but found "
+                    + str(fnapis.get(f)))
+                break
+
+    # optional (analysis outputparameters): status of the candidate output
+    # parameters, as {"function:parameter": status}, with status one of
+    # unknown, viable, rejected, written, unaltered
+    expectedops = testspec.get("expected-outputparameters", {})
+    if resultmsg.startswith("Passed") and len(expectedops) > 0:
+        def opstatus(s: "OutputParameterStatus") -> str:
+            if s.is_rejected:
+                return "rejected"
+            if s.is_written:
+                return "written"
+            if s.is_unaltered:
+                return "unaltered"
+            if s.is_viable:
+                return "viable"
+            return "unknown"
+
+        opresults: Dict[str, str] = {}
+        for fn in fns:
+            for op in fn.analysis_digests.outputparameters():
+                key = fn.name + ":" + op.parameter.vname
+                opresults[key] = opstatus(op.status)
+        for (k, s) in expectedops.items():
+            if opresults.get(k) != s:
+                resultmsg = (
+                    "Failed: Expected output parameter " + k + ": " + s
+                    + ", but found " + str(opresults.get(k, "none")))
+                break
+
     # optional: status counts of the supporting proof obligations (e.g.,
     # return-site proof obligations that check contract postconditions)
     expectedspo = testspec.get("expected-spo", {})
     if resultmsg.startswith("Passed") and len(expectedspo) > 0:
         spostatus: Dict[str, int] = {}
-        for fn in cfile.get_functions():
+        for fn in fns:
             for spo in fn.get_spos():
                 spostatus.setdefault(spo.status, 0)
                 spostatus[spo.status] += 1
@@ -241,7 +450,7 @@ def run_regression_test_file(
     expectedunr = testspec.get("expected-unreachable")
     if resultmsg.startswith("Passed") and expectedunr is not None:
         nunr = sum(
-            1 for fn in cfile.get_functions() for ppo in fn.get_ppos()
+            1 for fn in fns for ppo in fn.get_ppos()
             if len(ppo.unreachable_domains) > 0)
         if nunr != expectedunr:
             resultmsg = (
@@ -257,7 +466,7 @@ def run_regression_test_file(
             closedprogram=consoptions.get("closed-program", False),
             entrypoints=consoptions.get("entry-points", ["main"]))
         conscounts = cons.count(
-            [ppo for fn in cfile.get_functions() for ppo in fn.get_ppos()])
+            [ppo for fn in fns for ppo in fn.get_ppos()])
         for (s, c) in expectedcons.items():
             if conscounts.get(s, 0) != c:
                 resultmsg = (
@@ -309,7 +518,7 @@ def run_regression_test_file(
             resultmsg = (
                 "Failed: FINDINGS text differs at line " + str(i + 1))
 
-    return returnmsg(resultmsg)
+    return resultmsg
 
 
 def regression_test_file(args: argparse.Namespace) -> NoReturn:

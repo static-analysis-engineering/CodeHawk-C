@@ -505,8 +505,9 @@ class ParseManager(object):
             print("***** " + str(ccommand["file"]) + " *****")
         if self.verbose:
             print("=" * 80)
-        for p in ccommand:
-            print(str(p) + ": " + str(ccommand[p]))
+        if self.verbose:
+            for p in ccommand:
+                print(str(p) + ": " + str(ccommand[p]))
         if "arguments" in ccommand:
             command: List[str] = ccommand["arguments"]
         else:

@@ -1,5 +1,5 @@
 {
-    "last-updated": "2026-11-18",
+    "last-updated": "2026-11-27",
     "tests": [
         {
             "filename": "bool_integer_promotion.c",
@@ -618,6 +618,64 @@
             "expected": {
                 "safe": 168,
                 "open": 11
+            }
+        },
+        {
+            "filename": "exported_outparam_project",
+            "project": true,
+            "files": ["prov.c", "client.c"],
+            "description": "Issue 77 (project test: prov.c, client.c, prov.h): out-parameter postconditions (chkc_initializes) of exported functions are used by clients but not checked in the provider. get_id does not write *id (its declared guarantee is false), get_val does. Current behavior, recorded so that the fix changes it visibly: get_id has no return-site proof obligation (prov has only the 6 from *v = 1 in get_val), and both client reads (use_id, use_val) are discharged by the postcondition and are trust-user in the consolidated status, so a false and a true guarantee cannot be told apart. Expected after the fix: a guarantee proof obligation at the return sites of both functions (open or violated in get_id, proven in get_val), with the client read in use_id no longer trusted",
+            "expected": {
+                "safe": 18
+            },
+            "expected-file-ppos": {
+                "prov": 6,
+                "client": 12
+            },
+            "expected-consolidated": {
+                "proven": 15,
+                "trust-interface": 1,
+                "trust-user": 2
+            }
+        },
+        {
+            "filename": "outputparameter_noescape_global.c",
+            "description": "Issue #79, analyzer issues: output parameter captured in a global (saved = p) must be rejected; currently no output_parameter-no-escape PO is generated for the assignment and both functions get the same status (records current behavior)",
+            "analysis": "outputparameters",
+            "goal": "improve",
+            "expected-predicates": {
+                "output_parameter-no-escape": 0
+            },
+            "expected-outputparameters": {
+                "set_and_capture:p": "unknown",
+                "set_only:p": "unknown"
+            }
+        },
+        {
+            "filename": "array_static_param.c",
+            "description": "Issue #80, analyzer issues: array parameters T a[static N] (C11 6.7.6.3p7) give the preconditions not-null(a) and buffer(a, N * sizeof(T)); first4(b) and lastn(3, b) (2-element array) are buffer violations, first4(c) and lastn(2, b) are safe, plain4(b) (no static) gets no buffer proof obligation",
+            "expected": {
+                "safe": 89,
+                "open": 8
+            },
+            "expected-spo": {
+                "safe": 7,
+                "open": 5,
+                "violation": 2
+            }
+        },
+        {
+            "filename": "array_static_param_callee.c",
+            "description": "Issue #80, analyzer issues (callee side): the precondition buffer(a, N * sizeof(T)) of an array parameter declared T a[static N] discharges accesses within the declared size (read3: a[3], readn: a[n - 1] against size n * 4) without new api assumptions; read4 (a[4]) is delegated, not a violation (the declared size is a lower bound); readp3 (no static) is delegated",
+            "expected": {
+                "safe": 55,
+                "open": 4
+            },
+            "expected-api-assumptions": {
+                "read3": ["not-null(a)", "buffer(a,size:16)"],
+                "read4": ["not-null(a)", "buffer(a,size:16)", "ptr-upper-bound-deref(a, 4, op:indexpi, typ: int)"],
+                "readp3": ["not-null(a)", "ptr-upper-bound-deref(a, 3, op:indexpi, typ: int)"],
+                "readn": ["not-null(a)", "buffer(a,size:(n * 4):int)", "int-underflow(n, 1, op:minusa, ikind: iint)", "ptr-lower-bound(a, (n - 1):int, op:indexpi, typ: int)"]
             }
         }
     ]
