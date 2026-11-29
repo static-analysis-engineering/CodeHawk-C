@@ -598,7 +598,7 @@
                 "violation": 1
             },
             "expected-spo": {
-                "open": 2
+                "open": 4
             },
             "expected-verification": {
                 "missing-precondition": 3,
@@ -682,6 +682,12 @@
             "filename": "escaped_local_unknown_store.c",
             "description": "Issue #79 follow-up, analyzer issues: a local whose address escaped (g = &x) is an address-taken local, modeled as a memory variable, and is abstracted at a store with an unknown target (*g = 2 after a call), so a[x] (int a[2]) stays open in f; in the control f_control x does not escape, the store cannot write it, and a[x] is safe; the stack-address-escape of &x into g is a violation",
             "expected": {"safe": 20, "open": 11, "violation": 1}
+        },
+        {
+            "filename": "captures_param_sinks.c",
+            "description": "Issue #79, analyzer issues, design captures(i, C) step 2: a no-capture local supporting proof obligation at every capture sink of a pointer parameter; violations (captured) for a store into a global (direct and through a local copy), a store into a local struct field, a conversion to an integer, and a return (channel ret); safe for a store of a copy reassigned to null; open for call arguments and a stored call result (callee guarantees not yet used); none for dereferences and the pointer comparison p == 0 (CIL's integer form)",
+            "expected": {"safe": 63, "open": 3},
+            "expected-spo": {"violation": 5, "safe": 1, "open": 3}
         }
     ]
 }
