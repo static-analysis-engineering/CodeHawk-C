@@ -117,7 +117,8 @@ if TYPE_CHECKING:
     from chc.app.CFile import CFile
     from chc.app.CFunction import CFunction
     from chc.proof.AssumptionType import (
-        ApiAssumptionType, GlobalApiAssumptionType, PostconditionType)
+        ApiAssumptionType, GlobalApiAssumptionType, LocalAssumptionType,
+        PostconditionType)
     from chc.api.ApiParameter import APFormal
     from chc.api.STerm import STArgValue
     from chc.api.XPredicate import XCaptures, XPredicate
@@ -341,7 +342,7 @@ class ConsolidatedStatus:
         par = cast("STArgValue", xc.term).parameter
         if not par.is_formal:
             return None
-        j = cast("APFormal", par).index
+        j = cast("APFormal", par).parameter_index
         result: List["CFunctionPO"] = []
         for po in calleefun.get_ppos() + calleefun.get_spos():
             if po.predicate_name != "no-capture":
@@ -386,6 +387,25 @@ class ConsolidatedStatus:
             self._assumption_reasons(cfun.cfile, callee, xpred, fixed, support)
         return (fixed, support)
 
+    def _local_assumption_support(
+            self,
+            cfun: "CFunction",
+            a: "LocalAssumptionType",
+            fixed: Set[str],
+            support: List["CFunctionPO"]) -> None:
+        """Add the local supporting proof obligations of the function that
+        establish the local assumption (same predicate), e.g., the
+        distinct-region proof obligations created by the validity check
+        across a call that frees memory; the reason unlinked if there are
+        none."""
+        ix = a.predicate.index
+        lspos = [
+            spo for spo in cfun.proofs.spos.local_spos.values()
+            if spo.predicate.index == ix]
+        if len(lspos) == 0:
+            fixed.add("unlinked")
+        support.extend(lspos)
+
     def _compute(self) -> None:
         addrof = self._address_taken_functions()
         for cfile in self.capp.cfiles:
@@ -409,7 +429,11 @@ class ConsolidatedStatus:
                 (len(frames[fnkey0][0]) > 0 or len(frames[fnkey0][1]) > 0)
                 and po.has_dependencies()
                 and not po.dependencies.is_stmt)
-            if not (po.is_delegated or uses_frame):
+            # reduced to local supporting proof obligations: safe only if
+            # those are proven
+            is_reduced = (
+                po.has_dependencies() and po.dependencies.level == "r")
+            if not (po.is_delegated or is_reduced or uses_frame):
                 continue
             fixed: Set[str] = set([])
             origin: Set[FnKey] = set([])
@@ -419,12 +443,15 @@ class ConsolidatedStatus:
                 support.extend(frames[fnkey0][1])
             cfun = po.cfun
             cfile = po.cfile
-            if not po.is_delegated:
+            if not (po.is_delegated or is_reduced):
                 self._deps[po_key(po)] = (fixed, support)
                 origins[po_key(po)] = origin
                 continue
             for a in po.get_assumptions():
-                if a.is_contract_assumption:
+                if a.is_local_assumption:
+                    la: "LocalAssumptionType" = a   # type: ignore
+                    self._local_assumption_support(cfun, la, fixed, support)
+                elif a.is_contract_assumption:
                     pa: "PostconditionType" = a   # type: ignore
                     self._assumption_reasons(
                         cfile, pa.callee, pa.xpredicate, fixed, support)
