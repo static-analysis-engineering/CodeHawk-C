@@ -477,10 +477,13 @@ class CApplication(object):
         return (sum(linecounts), sum(clinecounts), sum(cfuncounts))
 
     def update_spos(self) -> None:
-        """Create supporting proof obligations for all call sites."""
+        """Create supporting proof obligations for all call sites, and
+        distribute the side-effect guarantees of the callees (inferred
+        captures, analyzer issue #79) to the call sites."""
 
         def f(fn: "CFunction") -> None:
             fn.update_spos()
+            fn.distribute_sideeffect_guarantees()
             fn.save_spos()
             fn.save_pod()
 

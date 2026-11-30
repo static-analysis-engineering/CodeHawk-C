@@ -122,6 +122,7 @@ class CFunctionCallsiteSPOs:
         self._callargs: Optional[List["CExp"]] = None
         self._spos: Optional[Dict[int, List[CFunctionCallsiteSPO]]] = None
         self._postassumes: Optional[List[int]] = None
+        self._sideassumes: Optional[List[int]] = None
         self._icallees: Optional[List[int]] = None
         self._callees: Optional[List["CVarInfo"]] = None
         '''
@@ -257,6 +258,20 @@ class CFunctionCallsiteSPOs:
                 if xipcs is not None:
                     self._postassumes = [int(x) for x in xipcs.split(",")]
         return self._postassumes
+
+    @property
+    def sideassumes(self) -> List[int]:
+        """Side-effect guarantees of the callee (xpredicate indices)
+        distributed to this call site (inferred captures, analyzer issue
+        #79)."""
+        if self._sideassumes is None:
+            self._sideassumes = []
+            xside = self.xnode.find("side-assumes")
+            if xside is not None:
+                xipcs = xside.get("iipcs")
+                if xipcs is not None:
+                    self._sideassumes = [int(x) for x in xipcs.split(",")]
+        return self._sideassumes
 
     @property
     def is_indirect_call(self) -> bool:
@@ -486,6 +501,43 @@ class CFunctionCallsiteSPOs:
         # TBD
         pass
 
+    def distribute_sideeffect_guarantees(self) -> None:
+        """Add the side-effect guarantees of the callee to the side-effect
+        assumptions of this call site.
+
+        Currently the only side-effect guarantees are the inferred
+        captures(i, C) (XCaptures), recorded by the analyzer for a function
+        that is not exported, from its capture proof obligations, when they
+        are all safe (none) or only return sinks are open (ret); the callers'
+        proof obligations that use them depend on them. Captures are a side
+        effect (a property of the execution), not a postcondition on the state
+        after the call.
+        """
+
+        if self.header.startswith("lib:"):
+            return
+        if not self.has_callee():
+            return
+        filevar = FileVarReference(self.cfile.index, self.callee.vid)
+        calleefun = self.cfile.capp.resolve_vid_function(filevar)
+        if calleefun is None:
+            return
+        try:
+            guarantees = calleefun.api.sideeffect_guarantees.values()
+        except UF.CHCError as e:
+            chklogger.logger.info(
+                "No guarantees distributed from %s: %s", calleefun.name, str(e))
+            return
+        for g in guarantees:
+            if g.is_captures:
+                iipc = self.cfile.interfacedictionary.index_xpredicate(g)
+                if iipc not in self.sideassumes:
+                    chklogger.logger.info(
+                        "Distribute side-effect guarantee %s of %s to call "
+                        + "site in %s",
+                        str(g), calleefun.name, self.cfun.name)
+                    self.sideassumes.append(iipc)
+
     def collect_post_assumes(self) -> None:
         """Collect postconditions from callee's contract and add as assume."""
 
@@ -571,6 +623,13 @@ class CFunctionCallsiteSPOs:
             panode = ET.Element("post-assumes")
             panode.set("iipcs", ",".join([str(i) for i in sorted(self.postassumes)]))
             cnode.append(panode)
+
+        # write assumptions about the side effects of the callee
+        if len(self.sideassumes) > 0:
+            sanode = ET.Element("side-assumes")
+            sanode.set(
+                "iipcs", ",".join([str(i) for i in sorted(self.sideassumes)]))
+            cnode.append(sanode)
 
     '''
     def _initialize(self, xnode):
