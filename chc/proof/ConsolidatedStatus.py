@@ -108,7 +108,7 @@ over its supporting proof obligations):
 """
 
 from typing import (
-    Dict, FrozenSet, List, Optional, Set, Tuple, TYPE_CHECKING)
+    cast, Dict, FrozenSet, List, Optional, Set, Tuple, TYPE_CHECKING)
 
 from chc.app.IndexManager import FileVarReference
 
@@ -118,7 +118,11 @@ if TYPE_CHECKING:
     from chc.app.CFunction import CFunction
     from chc.proof.AssumptionType import (
         ApiAssumptionType, GlobalApiAssumptionType, PostconditionType)
+    from chc.api.ApiParameter import APFormal
+    from chc.api.STerm import STArgValue
+    from chc.api.XPredicate import XCaptures, XPredicate
     from chc.proof.CFunctionPO import CFunctionPO
+    from chc.proof.CPOPredicate import CPONoCapture
 
 
 """Consolidated categories, in the order in which they are reported. Every
@@ -314,6 +318,74 @@ class ConsolidatedStatus:
             return False
         return cfun.name in cfile.externalcontracts.exported_functions
 
+    def _captures_support(
+            self, cfile: "CFile", calleevid: int, xpred: "XPredicate"
+    ) -> Optional[List["CFunctionPO"]]:
+        """For captures(j, C) (analyzer issue #79) of an application
+        function: its capture proof obligations for parameter j, which
+        establish the captures (inferred, or declared for an exported
+        function), excluding the return sinks if C is ret. None if the
+        predicate is not captures or the callee is not an application
+        function."""
+        if not xpred.is_captures:
+            return None
+        if not self._is_application_function(cfile, calleevid):
+            return None
+        calleefun = self.capp.resolve_vid_function(
+            FileVarReference(cfile.index, calleevid))
+        if calleefun is None:
+            return None
+        xc = cast("XCaptures", xpred)
+        if not xc.term.is_arg_value:
+            return None
+        par = cast("STArgValue", xc.term).parameter
+        if not par.is_formal:
+            return None
+        j = cast("APFormal", par).index
+        result: List["CFunctionPO"] = []
+        for po in calleefun.get_ppos() + calleefun.get_spos():
+            if po.predicate_name != "no-capture":
+                continue
+            pred = cast("CPONoCapture", po.predicate)
+            if pred.varinfo.vparam != j:
+                continue
+            if xc.channels == "ret" and pred.sink_kind == "ret":
+                continue
+            result.append(po)
+        return result
+
+    def _assumption_reasons(
+            self, cfile: "CFile", calleevid: int, xpred: "XPredicate",
+            fixed: Set[str], support: List["CFunctionPO"]) -> None:
+        """Add the reasons (or supporting proof obligations) for a
+        postcondition or frame assumption on a callee."""
+        capsupport = self._captures_support(cfile, calleevid, xpred)
+        if capsupport is not None:
+            # captures of an application function: established by its own
+            # capture proof obligations
+            support.extend(capsupport)
+        elif self._is_application_function(cfile, calleevid):
+            fixed.add("contract")
+        else:
+            name = self._callee_name(cfile, calleevid)
+            if not (
+                    self._stdlib_proven
+                    and name is not None
+                    and self.is_standard_library_function(name)):
+                fixed.add("lib")
+
+    def _frame_dependencies(
+            self, cfun: "CFunction"
+    ) -> Tuple[Set[str], List["CFunctionPO"]]:
+        """Reasons and supporting proof obligations of the frame assumptions
+        of a function (side effects of callees on which its invariants
+        depend, e.g., captures that keep a local from escaping)."""
+        fixed: Set[str] = set([])
+        support: List["CFunctionPO"] = []
+        for (callee, xpred) in cfun.api.frame_assumptions:
+            self._assumption_reasons(cfun.cfile, callee, xpred, fixed, support)
+        return (fixed, support)
+
     def _compute(self) -> None:
         addrof = self._address_taken_functions()
         for cfile in self.capp.cfiles:
@@ -323,26 +395,39 @@ class ConsolidatedStatus:
                 for m in cfun.api.missing_summaries:
                     self._unsummarized.add(m.split("/")[-1])
         origins: Dict[POKey, Set[FnKey]] = {}
+        frames: Dict[FnKey, Tuple[Set[str], List["CFunctionPO"]]] = {}
         for po in self.capp.get_ppos() + self.capp.get_spos():
-            if not (po.is_safe and po.is_delegated):
+            if not po.is_safe:
+                continue
+            fnkey0 = (po.cfile.index, po.cfun.name)
+            if fnkey0 not in frames:
+                frames[fnkey0] = self._frame_dependencies(po.cfun)
+            # the invariants of the function depend on its frame
+            # assumptions: a dependency of every proof obligation discharged
+            # by invariants (not by the statement alone)
+            uses_frame = (
+                (len(frames[fnkey0][0]) > 0 or len(frames[fnkey0][1]) > 0)
+                and po.has_dependencies()
+                and not po.dependencies.is_stmt)
+            if not (po.is_delegated or uses_frame):
                 continue
             fixed: Set[str] = set([])
             origin: Set[FnKey] = set([])
             support: List["CFunctionPO"] = []
+            if uses_frame:
+                fixed |= frames[fnkey0][0]
+                support.extend(frames[fnkey0][1])
             cfun = po.cfun
             cfile = po.cfile
+            if not po.is_delegated:
+                self._deps[po_key(po)] = (fixed, support)
+                origins[po_key(po)] = origin
+                continue
             for a in po.get_assumptions():
                 if a.is_contract_assumption:
                     pa: "PostconditionType" = a   # type: ignore
-                    if self._is_application_function(cfile, pa.callee):
-                        fixed.add("contract")
-                    else:
-                        name = self._callee_name(cfile, pa.callee)
-                        if not (
-                                self._stdlib_proven
-                                and name is not None
-                                and self.is_standard_library_function(name)):
-                            fixed.add("lib")
+                    self._assumption_reasons(
+                        cfile, pa.callee, pa.xpredicate, fixed, support)
                 elif a.is_global_assumption or a.is_global_api_assumption:
                     fixed.add("contract")
                 elif a.is_api_assumption:
