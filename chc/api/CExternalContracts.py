@@ -77,6 +77,7 @@ def is_frame_effect(p: str) -> bool:
     """Side effects that declare the effects axis (all but captures)."""
     return not p.startswith("captures(")
 
+
 REQUIRES_NONE = "chkc_requires_none"
 
 
