@@ -160,6 +160,10 @@ class CFunctionSPOs:
         for cs in self.callsite_spos.values():
             cs.distribute_post_guarantees()
 
+    def distribute_sideeffect_guarantees(self) -> None:
+        for cs in self.callsite_spos.values():
+            cs.distribute_sideeffect_guarantees()
+
     def get_spo(self, id: int) -> CFunctionPO:
         for localspo in self.local_spos.values():
             if localspo.po_index == id:

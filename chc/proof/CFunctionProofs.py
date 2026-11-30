@@ -155,6 +155,9 @@ class CFunctionProofs:
     def distribute_post_guarantees(self) -> None:
         self.spos.distribute_post_guarantees()
 
+    def distribute_sideeffect_guarantees(self) -> None:
+        self.spos.distribute_sideeffect_guarantees()
+
     def collect_post_assumes(self) -> None:
         """For all call sites collect postconditions from callee's contracts and add as assume."""
         '''

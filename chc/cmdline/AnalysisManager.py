@@ -150,10 +150,45 @@ class AnalysisManager:
         self.verbose = verbose
         self.disable_timing = disable_timing
         self._collectdiagnostics = collectdiagnostics
+        # analyzer failures in parallel runs: (phase, file name); a worker
+        # process that fails exits without stopping the analysis, so failures
+        # are collected here and reported by the caller
+        self._failures: List[Tuple[str, str]] = []
 
     @property
     def capp(self) -> "CApplication":
         return self._capp
+
+    @property
+    def failures(self) -> List[Tuple[str, str]]:
+        """Phases and files on which the analyzer failed in a parallel run."""
+        return self._failures
+
+    def has_failures(self) -> bool:
+        return len(self._failures) > 0
+
+    def _record_failures(self, phase: str, files: List[str]) -> None:
+        for f in files:
+            chklogger.logger.error("Analyzer failed in %s on %s", phase, f)
+            self._failures.append((phase, f))
+
+    def failures_report(self) -> str:
+        """Report of the analyzer failures: the analysis results of these
+        files are incomplete."""
+        lines: List[str] = []
+        files = sorted(set(f for (_, f) in self._failures))
+        lines.append("*" * 80)
+        lines.append(
+            "ANALYZER FAILURES: the analysis results of "
+            + str(len(files)) + " file(s) are incomplete")
+        lines.append("*" * 80)
+        for f in files:
+            phases = [ph for (ph, ff) in self._failures if ff == f]
+            lines.append("  " + f + ": " + ", ".join(phases))
+        lines.append(
+            "The failure logs are in the logfiles directory of each file.")
+        lines.append("*" * 80)
+        return "\n".join(lines)
 
     @property
     def keep_system_includes(self) -> bool:
@@ -355,7 +390,8 @@ class AnalysisManager:
                 cfile.reload_ppos()
                 cfile.reload_spos()
 
-            self.capp.iter_files_parallel(f, processes)
+            failed = self.capp.iter_files_parallel(f, processes)
+            self._record_failures("creating primary proof obligations", failed)
         else:
 
             def f(cfile: "CFile") -> None:
@@ -456,7 +492,9 @@ class AnalysisManager:
                 cmd.append(cfile.cfilename)
                 self._execute_cmd(cmd)
 
-            self.capp.iter_files_parallel(f, processes)
+            failed = self.capp.iter_files_parallel(f, processes)
+            self._record_failures(
+                "generate-and-check (round " + str(iteration) + ")", failed)
         else:
 
             def f(cfile: "CFile") -> None:

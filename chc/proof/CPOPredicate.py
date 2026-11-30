@@ -6,7 +6,7 @@
 #
 # Copyright (c) 2017-2020 Kestrel Technology LLC
 # Copyright (c) 2020-2022 Henny B. Sipma
-# Copyright (c) 2023-2025 Aarno Labs LLC
+# Copyright (c) 2023-2026 Aarno Labs LLC
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -74,6 +74,7 @@ po_predicate_names: Dict[str, str] = {
     'iu': 'int-underflow',
     'iub': 'index-upper-bound',
     'lb': 'lower-bound',
+    'ncap': 'no-capture',
     'li': 'locally-initialized',
     'nm': 'new-memory',
     'nn': 'not-null',
@@ -2380,6 +2381,73 @@ class CPOOutputParameterScalar(CPOPredicate):
             "output-parameter-scalar("
             + str(self.varinfo) + ", "
             + str(self.exp) + ")")
+
+
+@pdregistry.register_tag("ncap", CPOPredicate)
+class CPONoCapture(CPOPredicate):
+    """no-capture(p, e, kind): the value of e, at a capture sink of the given
+    kind, does not carry the provenance of pointer parameter p (analyzer issue
+    #79, captures(i, C)); local supporting proof obligation.
+
+    - tags[1]: kind of sink: "st" (store), "ret", "arg" (call argument), "cv"
+      (conversion), "ao" (address of copy), "asm", "sr" (store of call result)
+    - args[0]: index of the parameter varinfo in cdeclarations
+    - args[1]: index of exp in cdictionary
+    - args[2..]: kind-specific: st: lval; arg: target exp, argument index;
+      cv: typ; ao: vid; sr: lval, target exp, argument index
+    """
+
+    def __init__(
+            self, pd: "CFilePredicateDictionary", ixval: IT.IndexedTableValue
+    ) -> None:
+        CPOPredicate.__init__(self, pd, ixval)
+
+    @property
+    def varinfo(self) -> "CVarInfo":
+        return self.cdeclarations.get_varinfo(self.args[0])
+
+    @property
+    def exp(self) -> "CExp":
+        return self.cd.get_exp(self.args[1])
+
+    @property
+    def sink_kind(self) -> str:
+        return self.tags[1]
+
+    def sink_to_string(self) -> str:
+        k = self.sink_kind
+        if k == "st":
+            return "store into " + str(self.cd.get_lval(self.args[2]))
+        elif k == "ret":
+            return "return"
+        elif k == "arg":
+            return (
+                "argument " + str(self.args[3]) + " of call to "
+                + str(self.cd.get_exp(self.args[2])))
+        elif k == "cv":
+            return "conversion to " + str(self.cd.get_typ(self.args[2]))
+        elif k == "ao":
+            return "address of copy"
+        elif k == "asm":
+            return "inline assembly operand"
+        elif k == "sr":
+            return (
+                "store into " + str(self.cd.get_lval(self.args[2]))
+                + " of the result of call to "
+                + str(self.cd.get_exp(self.args[3]))
+                + " (argument " + str(self.args[4]) + ")")
+        else:
+            return "sink:" + k
+
+    def has_variable(self, vid: int) -> bool:
+        return self.exp.has_variable(vid)
+
+    def __str__(self) -> str:
+        return (
+            "no-capture("
+            + self.varinfo.vname + ", "
+            + str(self.exp) + ", "
+            + self.sink_to_string() + ")")
 
 
 @pdregistry.register_tag("opne", CPOPredicate)

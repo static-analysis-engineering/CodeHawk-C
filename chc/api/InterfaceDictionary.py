@@ -379,6 +379,10 @@ class InterfaceDictionary(object):
             p = cast(XP.XControlledResource, p)
             args = [self.index_s_term(p.size)]
 
+        elif p.is_captures:
+            p = cast(XP.XCaptures, p)
+            args = [self.index_s_term(p.term)]
+
         else:
             args = p.args
 
@@ -608,6 +612,15 @@ class InterfaceDictionary(object):
         elif op == "valid-mem":
             args = [pt(terms[0])]
             tags = ["vm"]
+
+        elif op == "captures":
+            channels = anode_first.get("channels")
+            if channels not in ["none", "ret", "all"]:
+                raise Exception(
+                    "captures: channels none, ret, or all expected in file "
+                    + self.cfile.name)
+            args = [pt(terms[0])]
+            tags = ["cap", channels]
 
         elif op == "new-memory":
             args = [pt(terms[0])]

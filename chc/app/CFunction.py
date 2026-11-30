@@ -528,6 +528,9 @@ class CFunction:
     def distribute_post_guarantees(self) -> None:
         self.proofs.distribute_post_guarantees()
 
+    def distribute_sideeffect_guarantees(self) -> None:
+        self.proofs.distribute_sideeffect_guarantees()
+
     def collect_post(self) -> None:
         """Add postcondition requests to the contract of the callee"""
         for r in self.api.postcondition_requests.values():

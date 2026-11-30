@@ -699,6 +699,11 @@ def cproject_analyze_project(args: argparse.Namespace) -> NoReturn:
     UF.save_project_summary_results(targetpath, projectname, result)
     UF.save_project_summary_results_as_xml(targetpath, projectname, result)
 
+    if am.has_failures():
+        print(am.failures_report())
+        if exitcode == 0:
+            exitcode = 1
+
     print_status_update("exitcode: " + str(exitcode))
     exit(exitcode)
 

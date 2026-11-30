@@ -6,7 +6,7 @@
 #
 # Copyright (c) 2017-2020 Kestrel Technology LLC
 # Copyright (c) 2020-2023 Henny B. Sipma
-# Copyright (c) 2023-2024 Aarno Labs LLC
+# Copyright (c) 2023-2026 Aarno Labs LLC
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -140,7 +140,10 @@ class STArgIndexOffset(SOffset):
         SOffset.__init__(self, cd, ixval)
 
     @property
-    def index(self) -> int:
+    def array_index(self) -> int:
+        """Array index. Not named index: that would override the table index
+        (IndexedTableValue.index) written as ix by write_xml (analyzer issue
+        #84)."""
         return int(self.tags[1])
 
     @property
@@ -153,11 +156,11 @@ class STArgIndexOffset(SOffset):
 
     def get_mathml_node(self, signature: List[str]) -> Optional[ET.Element]:
         inode = ET.Element("index")
-        inode.set("i", str(self.index))
+        inode.set("i", str(self.array_index))
         offnode = self.offset.get_mathml_node(signature)
         if offnode is not None:
             inode.append(offnode)
         return inode
 
     def __str__(self) -> str:
-        return "[" + str(self.index) + "]" + str(self.offset)
+        return "[" + str(self.array_index) + "]" + str(self.offset)

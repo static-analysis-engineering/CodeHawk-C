@@ -353,6 +353,8 @@ class SystemBoundary:
                 "spos": len(a.spos)})
         for g in fn.api.postcondition_guarantees.values():
             e["guarantees"].append(str(g))
+        for g in fn.api.sideeffect_guarantees.values():
+            e["guarantees"].append(str(g))
 
     # -------------------------------------------------------------- output --
 

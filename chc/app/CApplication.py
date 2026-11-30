@@ -6,7 +6,7 @@
 #
 # Copyright (c) 2017-2020 Kestrel Technology LLC
 # Copyright (c) 2020-2022 Henny B. Sipma
-# Copyright (c) 2023-2025 Aarno Labs LLC
+# Copyright (c) 2023-2026 Aarno Labs LLC
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -302,16 +302,29 @@ class CApplication(object):
             f(file)
 
     def iter_files_parallel(
-            self, f: Callable[[CFile], None], processes: int) -> None:
+            self, f: Callable[[CFile], None], processes: int) -> List[str]:
+        """Apply f to every file in a separate process, with at most processes
+        running at the same time. Returns the names of the files whose process
+        did not exit normally (exit code not 0)."""
+
+        workers: List[Tuple[CFile, multiprocessing.Process]] = []
         for cfile in self.cfiles:
             while len(multiprocessing.active_children()) >= processes:
                 pass
 
             p = multiprocessing.Process(target=f, args=(cfile,))
             p.start()
+            workers.append((cfile, p))
 
         while len(multiprocessing.active_children()) > 0:
             pass
+
+        failed: List[str] = []
+        for (cfile, p) in workers:
+            p.join()
+            if p.exitcode != 0:
+                failed.append(cfile.name)
+        return failed
 
     def iter_functions(self, f: Callable[["CFunction"], None]) -> None:
         def g(fi: CFile) -> None:
@@ -320,11 +333,11 @@ class CApplication(object):
         self.iter_files(g)
 
     def iter_functions_parallel(
-            self, f: Callable[["CFunction"], None], maxprocesses: int) -> None:
+            self, f: Callable[["CFunction"], None], maxprocesses: int) -> List[str]:
         def g(fi: CFile) -> None:
             fi.iter_functions(f)
 
-        self.iter_files_parallel(g, maxprocesses)
+        return self.iter_files_parallel(g, maxprocesses)
 
     def check_digests(self) -> bool:
         for cfile in list(self.cfiles):
@@ -477,10 +490,13 @@ class CApplication(object):
         return (sum(linecounts), sum(clinecounts), sum(cfuncounts))
 
     def update_spos(self) -> None:
-        """Create supporting proof obligations for all call sites."""
+        """Create supporting proof obligations for all call sites, and
+        distribute the side-effect guarantees of the callees (inferred
+        captures, analyzer issue #79) to the call sites."""
 
         def f(fn: "CFunction") -> None:
             fn.update_spos()
+            fn.distribute_sideeffect_guarantees()
             fn.save_spos()
             fn.save_pod()
 

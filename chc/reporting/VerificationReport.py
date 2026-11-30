@@ -62,6 +62,7 @@ import re
 from typing import (
     Any, Dict, List, Optional, Set, Tuple, TYPE_CHECKING, cast)
 
+from chc.api.CExternalContracts import is_frame_effect
 from chc.app.IndexManager import FileVarReference
 from chc.proof.ConsolidatedStatus import ConsolidatedStatus
 from chc.proof.CFunctionPO import analysis_levels
@@ -397,12 +398,21 @@ class VerificationReport:
                     "file": cfile.name + ".c",
                     "guarantees": len(c["post"]),
                     "preconditions": len(c["pre"]),
-                    "side-effects": c["side"],
-                    "ppos": {"proven": 0, "open": 0, "other": 0}}
+                    # captures are checked (primary proof obligations at the
+                    # capture sinks, analyzer issue #79); the other declared
+                    # side effects are not
+                    "side-effects": [
+                        x for x in c["side"] if is_frame_effect(x)],
+                    "captures": [
+                        x for x in c["side"] if not is_frame_effect(x)],
+                    "ppos": {
+                        "proven": 0, "open": 0, "violation": 0, "other": 0}}
         for po in ppos:
             if getattr(po, "is_guarantee", False) and po.cfun.name in exported:
                 col = self.result_column(po)
-                key = col if col in ["proven", "open"] else "other"
+                key = (
+                    col if col in ["proven", "open", "violation"]
+                    else "other")
                 exported[po.cfun.name]["ppos"][key] += 1
 
         unreachable = unreachable_locations(
@@ -579,9 +589,14 @@ class VerificationReport:
     def findings(self) -> Dict[str, Any]:
         violations: List[Dict[str, Any]] = []
         grouped: Dict[str, Dict[str, Any]] = {}
+        guarantees: List[Dict[str, Any]] = []
         for po in self._ppos():
             col = self.result_column(po)
-            if col == "violation":
+            if col == "violation" and getattr(po, "is_guarantee", False):
+                # a declared guarantee of an exported function that does not
+                # hold: a contract violation, not undefined behavior
+                guarantees.append(_po_record(po))
+            elif col == "violation":
                 violations.append(_po_record(po))
             elif col in ["implementation-defined", "value-wrap-around"]:
                 key = col + "|" + po.predicate_name
@@ -592,8 +607,10 @@ class VerificationReport:
                 if len(g["examples"]) < 3:
                     g["examples"].append(_po_record(po))
         violations.sort(key=lambda r: (r["file"], r["line"]))
+        guarantees.sort(key=lambda r: (r["file"], r["line"]))
         return {
             "violations": violations,
+            "guarantee-violations": guarantees,
             "grouped": sorted(
                 grouped.values(), key=lambda g: (-g["count"], g["predicate"]))}
 
@@ -612,6 +629,8 @@ class VerificationReport:
             "guarantee-proven": sum(
                 r["ppos"]["proven"] for r in b["exported"]),
             "guarantee-open": sum(r["ppos"]["open"] for r in b["exported"]),
+            "guarantee-violation": sum(
+                r["ppos"]["violation"] for r in b["exported"]),
             "stdlib-functions": len(b["stdlib"]),
             "ext-callers": len(b["extcallers"]),
         }
@@ -823,17 +842,27 @@ def boundary_tostring(b: Dict[str, Any], showall: bool = False) -> str:
         nproven = sum(r["ppos"]["proven"] for r in exported)
         nopen = sum(r["ppos"]["open"] for r in exported)
         nside = [r for r in exported if len(r["side-effects"]) > 0]
+        ncaptures = [r for r in exported if len(r.get("captures", [])) > 0]
         lines.append("")
         lines.append("  Guaranteed (checked):")
+        nviolated = sum(r["ppos"].get("violation", 0) for r in exported)
+        nother = nppos - nproven - nopen - nviolated
         lines.append(
             "    " + _n(len(exported), "exported function")
             + " (chkc_exported): "
-            + _n(nppos, "postcondition proof obligation") + " at return"
-            + " sites,")
+            + _n(nppos, "guarantee proof obligation"))
+        lines.append(
+            "    (postconditions at return sites"
+            + (", captures at capture sinks" if ncaptures else "")
+            + "),")
         lines.append(
             "    " + _num(nproven) + " proven, " + _num(nopen) + " open"
-            + ("" if nppos == nproven + nopen
-               else ", " + _num(nppos - nproven - nopen) + " other"))
+            + ("" if nviolated == 0 else ", " + _num(nviolated) + " violated")
+            + ("" if nother == 0 else ", " + _num(nother) + " other"))
+        if len(ncaptures) > 0:
+            lines.append(
+                "    declared captures of " + _n(len(ncaptures), "function")
+                + " are checked")
         if len(nside) > 0:
             lines.append(
                 "    declared side effects of " + _n(len(nside), "function")
@@ -1140,6 +1169,25 @@ def findings_tostring(
                 + " more (use --all)")
         if results is not None and boundary is not None:
             lines.extend(violations_caveat(results, boundary))
+    gviolations = f.get("guarantee-violations", [])
+    if len(gviolations) > 0:
+        lines.append(
+            "  " + _n(len(gviolations), "guarantee violation")
+            + " (a declared guarantee of an exported function")
+        lines.append(
+            "  does not hold on every execution reaching the location, or a")
+        lines.append("  witness exists):")
+        shown = gviolations if showall else gviolations[:20]
+        for v in shown:
+            lines.append(
+                "    " + v["file"] + ":" + str(v["line"]) + " ("
+                + v["function"] + ")  " + v["predicate"])
+            if v["source"]:
+                lines.append("        " + v["source"])
+        if len(shown) < len(gviolations):
+            lines.append(
+                "    ... " + str(len(gviolations) - len(shown))
+                + " more (use --all)")
     for g in f["grouped"]:
         lines.append(
             "  " + _num(g["count"]) + " " + g["category"] + ": "

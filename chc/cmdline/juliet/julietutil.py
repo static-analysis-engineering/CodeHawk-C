@@ -409,6 +409,10 @@ def juliet_analyze(args: argparse.Namespace) -> NoReturn:
         print(str(e))
         exit(1)
 
+    if am.has_failures():
+        print(am.failures_report())
+        exit(1)
+
     exit(0)
 
 

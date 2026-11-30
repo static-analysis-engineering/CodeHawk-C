@@ -1,5 +1,5 @@
 {
-    "last-updated": "2026-11-18",
+    "last-updated": "2026-11-27",
     "tests": [
         {
             "filename": "bool_integer_promotion.c",
@@ -32,8 +32,8 @@
             "filename": "pointer_plus_int_upper_bound.c",
             "description": "Issue #76, CodeHawk-C",
             "expected": {
-                "safe": 66,
-                "open": 12
+                "safe": 67,
+                "open": 11
             }
         },
         {
@@ -47,16 +47,16 @@
         {
             "filename": "test_POCheckInitialized.c",
             "expected": {
-                "safe": 42,
-                "open": 5
+                "safe": 46,
+                "open": 1
             },
             "goal": "improve"
         },
         {
             "filename": "stack_address_escape_scratch_buffer.c",
-            "description": "False-positive stack-address-escape: local array used as scratch buffer via value-parameter pointer; address cannot escape since s is passed by value, not char**",
+            "description": "False-positive stack-address-escape: local array used as scratch buffer via value-parameter pointer; address cannot escape since s is passed by value, not char**; fixed by analyzer issue #83 (an assignment to a parameter is not an escape)",
             "expected": {
-                "violation": 2,
+                "safe": 31,
                 "open": 2
             },
             "goal": "improve"
@@ -598,7 +598,8 @@
                 "violation": 1
             },
             "expected-spo": {
-                "open": 2
+                "open": 3,
+                "safe": 1
             },
             "expected-verification": {
                 "missing-precondition": 3,
@@ -619,6 +620,210 @@
                 "safe": 168,
                 "open": 11
             }
+        },
+        {
+            "filename": "exported_outparam_project",
+            "project": true,
+            "files": ["prov.c", "client.c"],
+            "description": "Issue 77 (project test: prov.c, client.c, prov.h): out-parameter postconditions (chkc_initializes) of exported functions are used by clients but not checked in the provider. get_id does not write *id (its declared guarantee is false), get_val does. Current behavior, recorded so that the fix changes it visibly: get_id has no return-site proof obligation (prov has only the 6 from *v = 1 in get_val), and both client reads (use_id, use_val) are discharged by the postcondition and are trust-user in the consolidated status, so a false and a true guarantee cannot be told apart. Expected after the fix: a guarantee proof obligation at the return sites of both functions (open or violated in get_id, proven in get_val), with the client read in use_id no longer trusted",
+            "expected": {
+                "safe": 18
+            },
+            "expected-file-ppos": {
+                "prov": 6,
+                "client": 12
+            },
+            "expected-consolidated": {
+                "proven": 15,
+                "trust-interface": 1,
+                "trust-user": 2
+            }
+        },
+        {
+            "filename": "captures_crossfile_project",
+            "project": true,
+            "files": ["prov.c", "client.c"],
+            "description": "Issue 84 (project test: prov.c, client.c): the inferred side-effect guarantees captures(par-3, none) of sum3 and captures(par-2, none) of first (prov.c, not exported) are distributed to the call sites in client.c, adding api parameters 3 and 2 to the interface dictionary of client.c. Before the fix these new entries were written with the parameter number as table index, the side-assumes referred to missing entries, and canalyzer failed in round 1 on client.c. With the fix the no-capture supporting proof obligations at both call sites (argument 3 of sum3, argument 2 of first) are safe by the distributed guarantees",
+            "expected": {
+                "safe": 43
+            },
+            "expected-file-ppos": {
+                "prov": 29,
+                "client": 14
+            },
+            "expected-spo": {
+                "safe": 10
+            },
+            "expected-no-capture": {
+                "use_sum": ["arg:safe"],
+                "use_first": ["arg:safe"]
+            },
+            "expected-consolidated": {
+                "proven": 35,
+                "trust-ext": 8
+            }
+        },
+        {
+            "filename": "outputparameter_noescape_global.c",
+            "description": "Issue #79, analyzer issues: output parameter captured in a global (saved = p) must be rejected; currently no output_parameter-no-escape PO is generated for the assignment and both functions get the same status (records current behavior)",
+            "analysis": "outputparameters",
+            "goal": "improve",
+            "expected-predicates": {
+                "output_parameter-no-escape": 0
+            },
+            "expected-outputparameters": {
+                "set_and_capture:p": "unknown",
+                "set_only:p": "unknown"
+            }
+        },
+        {
+            "filename": "array_static_param.c",
+            "description": "Issue #80, analyzer issues: array parameters T a[static N] (C11 6.7.6.3p7) give the preconditions not-null(a) and buffer(a, N * sizeof(T)); first4(b) and lastn(3, b) (2-element array) are buffer violations, first4(c) and lastn(2, b) are safe, plain4(b) (no static) gets no buffer proof obligation",
+            "expected": {
+                "safe": 89,
+                "open": 8
+            },
+            "expected-spo": {
+                "safe": 7,
+                "open": 5,
+                "violation": 2
+            }
+        },
+        {
+            "filename": "array_static_param_callee.c",
+            "description": "Issue #80, analyzer issues (callee side): the precondition buffer(a, N * sizeof(T)) of an array parameter declared T a[static N] discharges accesses within the declared size (read3: a[3], readn: a[n - 1] against size n * 4) without new api assumptions; read4 (a[4]) is delegated, not a violation (the declared size is a lower bound); readp3 (no static) is delegated",
+            "expected": {
+                "safe": 55,
+                "open": 4
+            },
+            "expected-api-assumptions": {
+                "read3": ["not-null(a)", "buffer(a,size:16)"],
+                "read4": ["not-null(a)", "buffer(a,size:16)", "ptr-upper-bound-deref(a, 4, op:indexpi, typ: int)"],
+                "readp3": ["not-null(a)", "ptr-upper-bound-deref(a, 3, op:indexpi, typ: int)"],
+                "readn": ["not-null(a)", "buffer(a,size:(n * 4):int)", "int-underflow(n, 1, op:minusa, ikind: iint)", "ptr-lower-bound(a, (n - 1):int, op:indexpi, typ: int)"]
+            }
+        },
+        {
+            "filename": "escaped_local_unknown_store.c",
+            "description": "Issue #79 follow-up, analyzer issues: a local whose address escaped (g = &x) is an address-taken local, modeled as a memory variable, and is abstracted at a store with an unknown target (*g = 2 after a call), so a[x] (int a[2]) stays open in f; in the control f_control x does not escape, the store cannot write it, and a[x] is safe; the stack-address-escape of &x into g is a violation",
+            "expected": {"safe": 20, "open": 11, "violation": 1}
+        },
+        {
+            "filename": "captures_param_sinks.c",
+            "expected-no-capture": {
+                "store_global": ["st:violation"],
+                "copy_store": ["st:violation"],
+                "local_struct": ["st:violation"],
+                "conv": ["cv:violation"],
+                "ret_param": ["ret:violation"],
+                "reassigned": ["st:safe"],
+                "pass_arg": ["arg:open"],
+                "result_store": ["arg:open", "sr:open"]
+            },
+            "description": "Issue #79, analyzer issues, design captures(i, C) step 2: a no-capture local supporting proof obligation at every capture sink of a pointer parameter; violations (captured) for a store into a global (direct and through a local copy), a store into a local struct field, a conversion to an integer, and a return (channel ret); safe for a store of a copy reassigned to null; open for call arguments and a stored call result (callee guarantees not yet used); none for dereferences and the pointer comparison p == 0 (CIL's integer form)",
+            "expected": {"safe": 63, "open": 3},
+            "expected-spo": {"violation": 5, "safe": 1, "open": 3}
+        },
+        {
+            "filename": "captures_callee.c",
+            "expected-no-capture": {
+                "call_none": ["arg:safe"],
+                "call_noescape": ["arg:safe"],
+                "call_ret_ignored": ["arg:safe"],
+                "call_ret_stored": ["arg:safe", "st:open"],
+                "call_ret_int": ["arg:open"],
+                "call_all": ["arg:open"],
+                "call_undeclared": ["arg:open"],
+                "call_indirect": ["arg:open"],
+                "lib_memcpy_ignored": ["arg:safe", "arg:safe"],
+                "lib_memcpy_stored": ["arg:safe", "arg:safe", "sr:safe", "sr:violation"],
+                "lib_strlen": ["arg:safe"],
+                "lib_strtol": ["arg:open"]
+            },
+            "description": "Issue #79, analyzer issues, design captures(i, C) step 3: capture proof obligations at call arguments and stored call results use the captures of the callee from library summaries (memcpy ret/none, strlen none, strtol all) and declaration attributes (chkc_captures_none/_ret/_all, Clang noescape); ret with an integer return type is open (exposure); indirect and undeclared callees open; g = memcpy(p, s, 4) is a violation (memcpy returns its first argument)",
+            "expected": {"safe": 114, "open": 10},
+            "expected-spo": {"safe": 10, "open": 6, "violation": 1}
+        },
+        {
+            "filename": "captures_inferred.c",
+            "expected-no-capture": {
+                "helper_ret": ["ret:violation"],
+                "helper_cap": ["st:violation"],
+                "helper_rec": ["arg:open"],
+                "caller_none": ["arg:safe"],
+                "caller_ret": ["arg:safe"],
+                "caller_ret_stored": ["arg:safe", "sr:open"],
+                "caller_cap": ["arg:open"],
+                "caller_rec": ["arg:open"],
+                "chain": ["arg:safe"]
+            },
+            "description": "Issue #79, analyzer issues, design captures(i, C) step 3: captures inferred for non-exported functions (none, ret) are recorded as api guarantees, distributed to the call sites by the python front end, and discharge the callers' capture proof obligations in later rounds (transitively: chain in round 2); a capturing helper and recursion stay open",
+            "expected": {"safe": 55, "open": 1},
+            "expected-spo": {"safe": 6, "open": 4, "violation": 2}
+        },
+        {
+            "filename": "captures_exported.c",
+            "expected-no-capture": {
+                "exp_none_bad": ["P:st:violation"],
+                "exp_none_returns": ["P:ret:violation"],
+                "exp_ret": ["ret:violation"],
+                "call_exp_none": ["arg:safe"],
+                "call_exp_undeclared": ["arg:open"]
+            },
+            "description": "Issue #79, analyzer issues, design captures(i, C) step 3: declared captures of exported functions are checked by primary guarantee proof obligations at the capture sinks (2 guarantee violations: store into a global, return with declared none); a return sink with declared ret is covered; a same-file caller uses the declared captures (safe); an exported function without declared captures gets no inferred captures (the call argument of its caller stays open)",
+            "expected": {"safe": 36, "open": 3, "violation": 2},
+            "expected-spo": {"safe": 1, "open": 1, "violation": 1},
+            "expected-verification": {
+                "exported-functions": 5,
+                "guarantee-violation": 2
+            }
+        },
+        {
+            "filename": "escape_captures.c",
+            "expected-no-capture": {
+                "helper_ext": ["arg:safe"]
+            },
+            "description": "Issue #79, analyzer issues, design captures(i, C) step 4 (phase 1): f(&x) does not make x escape for callees with captures(j, none), or captures(j, ret) with the result discarded (library summaries, attributes, inferred guarantees), so x is not abstracted at later calls; ret with a stored result, all, undeclared, aliased arguments and copies (q = &x) still escape; a stored pointer result of a summarized function (strchr) makes its argument escape; frame assumptions recorded in the function api give the consolidated status (trust-lib for attributes of external functions, proven for inferred guarantees resting on proven capture proof obligations and for the standard library)",
+            "expected": {"safe": 109, "open": 15},
+            "expected-spo": {"safe": 2},
+            "expected-consolidated": {"proven": 99, "trust-lib": 10, "open": 15}
+        },
+        {
+            "filename": "captures_sink_kinds.c",
+            "description": "Issue #79, analyzer issues, design captures(i, C) step 6: one function per capture sink kind and non-sink of a pointer parameter, checked per function (expected-no-capture): violations for array decay, field and element addresses, pointer arithmetic, a conditional lowered to branches, stores through a pointer and into address-taken locals, an integer conversion compared with a constant, an asm operand, the address of the parameter (the exposed value is its content, the memory variable of the address-taken parameter) and a stored strcpy result; open for a variadic argument and a stored strchr result (the relation to the argument holds only on the success outcome); safe for a copy reassigned to a global address, the address of the parameter after it is reassigned to a global address, and the arguments of strcpy and strchr; no proof obligations for dereferences, pointer comparisons and sizeof",
+            "expected-no-capture": {
+                "arr_decay": ["st:violation"],
+                "field_addr": ["st:violation"],
+                "index_addr": ["st:violation"],
+                "ptr_arith": ["st:violation"],
+                "ternary": ["st:violation"],
+                "store_mem": ["st:violation"],
+                "store_addrtaken": ["st:violation"],
+                "cmp_int": ["cv:violation"],
+                "addr_of_copy": ["st:violation"],
+                "repr_access": ["ao:violation"],
+                "addr_param_reassigned": ["ao:safe"],
+                "asm_operand": ["asm:violation"],
+                "variadic": ["arg:open"],
+                "reassigned_global": ["st:safe"],
+                "lib_strcpy_ignored": ["arg:safe", "arg:safe"],
+                "lib_strcpy_stored": ["arg:safe", "arg:safe", "sr:safe", "sr:violation"],
+                "lib_strchr_stored": ["arg:safe", "sr:open"]
+            }
+        },
+        {
+            "filename": "addrtaken_stale_facts.c",
+            "description": "Issues #81, #82, #83, analyzer issues: the memory variable of an address-taken formal or global is initialized at function entry and the stale facts of its plain variable are not used (reads of an address-taken formal keep the relation to the parameter; reassigned ones are never discharged from the entry value); a use after free is dep-fail through the distinct-region check; an assignment of a stack address to a formal is not a stack-address escape (only the two stores into the global are violations)",
+            "expected": {"safe": 163, "open": 15, "violation": 2},
+            "expected-spo": {"violation": 6},
+            "expected-consolidated": {"dep-fail": 2}
+        },
+        {
+            "filename": "freed_region.c",
+            "description": "Issue #82, analyzer issues: the validity of a pointer across a call that frees memory is reduced to local supporting proof obligations distinct-region(e, n), now checked: a violation when the freed argument is the pointer's region (use after free: dep-fail), open for another pointer value (dep-open), safe for free(NULL) (proven); the consolidated status follows the reduction instead of counting the reduced proof obligation as proven",
+            "expected": {"safe": 71},
+            "expected-spo": {"open": 2, "violation": 1, "safe": 1},
+            "expected-consolidated": {"proven": 68, "trust-ext": 1, "dep-open": 1, "dep-fail": 1}
         }
     ]
 }

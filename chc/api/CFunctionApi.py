@@ -62,6 +62,8 @@ class CFunctionApi:
         self._global_assumption_requests: Optional[Dict[int, GlobalAssumption]] = None
         self._postcondition_requests: Optional[Dict[int, PostConditionRequest]] = None
         self._postcondition_guarantees: Optional[Dict[int, "XPredicate"]] = None
+        self._sideeffect_guarantees: Optional[Dict[int, "XPredicate"]] = None
+        self._frame_assumptions: Optional[List[Tuple[int, "XPredicate"]]] = None
         self._library_calls: Optional[Dict[Tuple[str, str], int]] = None  # (header,fname) -> count
         self._contract_condition_failures: Optional[List[Tuple[str, str]]] = None
         self._missing_summaries: Optional[List[str]] = None
@@ -166,6 +168,24 @@ class CFunctionApi:
         return self._postcondition_requests
 
     @property
+    def frame_assumptions(self) -> List[Tuple[int, "XPredicate"]]:
+        """Side effects of callees (callee vid, predicate) on which the
+        invariants of the function depend, e.g., the captures of a parameter
+        that keep an address-taken local from escaping (analyzer issue #79,
+        step 4). The proof obligations discharged by invariants carry no
+        dependency on them; ConsolidatedStatus treats them as a dependency
+        of every such proof obligation of the function."""
+        if self._frame_assumptions is None:
+            self._frame_assumptions = []
+            xfas = self.xnode.find("frame-assumptions")
+            if xfas is not None:
+                for x in xfas.findall("fa"):
+                    callee = int(x.get("callee", "-1"))
+                    p = self.interfacedictionary.read_xml_postcondition(x)
+                    self._frame_assumptions.append((callee, p))
+        return self._frame_assumptions
+
+    @property
     def postcondition_guarantees(self) -> Dict[int, "XPredicate"]:
         if self._postcondition_guarantees is None:
             self._postcondition_guarantees = {}
@@ -175,6 +195,21 @@ class CFunctionApi:
                     p = self.interfacedictionary.read_xml_postcondition(x)
                     self._postcondition_guarantees[p.index] = p
         return self._postcondition_guarantees
+
+    @property
+    def sideeffect_guarantees(self) -> Dict[int, "XPredicate"]:
+        """Side effects of the function established by its own proof
+        obligations: the inferred captures(i, C) of the parameters of a
+        function that is not exported (analyzer issue #79). They are
+        distributed to the call sites as side-effect assumptions."""
+        if self._sideeffect_guarantees is None:
+            self._sideeffect_guarantees = {}
+            xsgs = self.xnode.find("sideeffect-guarantees")
+            if xsgs is not None:
+                for x in xsgs.findall("sg"):
+                    p = self.interfacedictionary.read_xml_postcondition(x)
+                    self._sideeffect_guarantees[p.index] = p
+        return self._sideeffect_guarantees
 
     @property
     def global_assumption_requests(self) -> Dict[int, GlobalAssumption]:
@@ -284,6 +319,12 @@ class CFunctionApi:
                 lines.append("   " + str(pg))
         else:
             lines.append("\n  -- no postcondition guarantees")
+        if len(self.sideeffect_guarantees) > 0:
+            lines.append("\n  side-effect guarantees:")
+            for sg in self.sideeffect_guarantees.values():
+                lines.append("   " + str(sg))
+        else:
+            lines.append("\n  -- no side-effect guarantees")
         if len(self.library_calls) > 0:
             lines.append("\n  library calls:")
             for (k, v) in self.library_calls:
