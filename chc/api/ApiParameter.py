@@ -6,7 +6,7 @@
 #
 # Copyright (c) 2017-2020 Kestrel Technology LLC
 # Copyright (c) 2020-2022 Henny B. Sipma
-# Copyright (c) 2023-2024 Aarno Labs LLC
+# Copyright (c) 2023-2026 Aarno Labs LLC
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -78,7 +78,10 @@ class APFormal(ApiParameter):
         ApiParameter.__init__(self, cd, ixval)
 
     @property
-    def index(self) -> int:
+    def parameter_index(self) -> int:
+        """Parameter number (starting at 1). Not named index: that would
+        override the table index (IndexedTableValue.index) written as ix by
+        write_xml."""
         return int(self.args[0])
 
     @property
@@ -86,7 +89,7 @@ class APFormal(ApiParameter):
         return True
 
     def __str__(self) -> str:
-        return "par-" + str(self.index)
+        return "par-" + str(self.parameter_index)
 
 
 @ifdregistry.register_tag("pg", ApiParameter)
