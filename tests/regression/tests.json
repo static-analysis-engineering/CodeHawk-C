@@ -598,7 +598,8 @@
                 "violation": 1
             },
             "expected-spo": {
-                "open": 4
+                "open": 3,
+                "safe": 1
             },
             "expected-verification": {
                 "missing-precondition": 3,
@@ -688,6 +689,35 @@
             "description": "Issue #79, analyzer issues, design captures(i, C) step 2: a no-capture local supporting proof obligation at every capture sink of a pointer parameter; violations (captured) for a store into a global (direct and through a local copy), a store into a local struct field, a conversion to an integer, and a return (channel ret); safe for a store of a copy reassigned to null; open for call arguments and a stored call result (callee guarantees not yet used); none for dereferences and the pointer comparison p == 0 (CIL's integer form)",
             "expected": {"safe": 63, "open": 3},
             "expected-spo": {"violation": 5, "safe": 1, "open": 3}
+        },
+        {
+            "filename": "captures_callee.c",
+            "description": "Issue #79, analyzer issues, design captures(i, C) step 3: capture proof obligations at call arguments and stored call results use the captures of the callee from library summaries (memcpy ret/none, strlen none, strtol all) and declaration attributes (chkc_captures_none/_ret/_all, Clang noescape); ret with an integer return type is open (exposure); indirect and undeclared callees open; g = memcpy(p, s, 4) is a violation (memcpy returns its first argument)",
+            "expected": {"safe": 114, "open": 10},
+            "expected-spo": {"safe": 10, "open": 6, "violation": 1}
+        },
+        {
+            "filename": "captures_inferred.c",
+            "description": "Issue #79, analyzer issues, design captures(i, C) step 3: captures inferred for non-exported functions (none, ret) are recorded as api guarantees, distributed to the call sites by the python front end, and discharge the callers' capture proof obligations in later rounds (transitively: chain in round 2); a capturing helper and recursion stay open",
+            "expected": {"safe": 55, "open": 1},
+            "expected-spo": {"safe": 6, "open": 4, "violation": 2}
+        },
+        {
+            "filename": "captures_exported.c",
+            "description": "Issue #79, analyzer issues, design captures(i, C) step 3: declared captures of exported functions are checked by primary guarantee proof obligations at the capture sinks (2 guarantee violations: store into a global, return with declared none); a return sink with declared ret is covered; a same-file caller uses the declared captures (safe); an exported function without declared captures gets no inferred captures (the call argument of its caller stays open)",
+            "expected": {"safe": 36, "open": 3, "violation": 2},
+            "expected-spo": {"safe": 1, "open": 1, "violation": 1},
+            "expected-verification": {
+                "exported-functions": 5,
+                "guarantee-violation": 2
+            }
+        },
+        {
+            "filename": "escape_captures.c",
+            "description": "Issue #79, analyzer issues, design captures(i, C) step 4 (phase 1): f(&x) does not make x escape for callees with captures(j, none), or captures(j, ret) with the result discarded (library summaries, attributes, inferred guarantees), so x is not abstracted at later calls; ret with a stored result, all, undeclared, aliased arguments and copies (q = &x) still escape; a stored pointer result of a summarized function (strchr) makes its argument escape; frame assumptions recorded in the function api give the consolidated status (trust-lib for attributes of external functions, proven for inferred guarantees resting on proven capture proof obligations and for the standard library)",
+            "expected": {"safe": 109, "open": 15},
+            "expected-spo": {"safe": 2},
+            "expected-consolidated": {"proven": 99, "trust-lib": 10, "open": 15}
         }
     ]
 }
