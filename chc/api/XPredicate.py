@@ -90,6 +90,10 @@ class XPredicate(InterfaceDictionaryRecord):
         return False
 
     @property
+    def is_captures(self) -> bool:
+        return False
+
+    @property
     def is_confined(self) -> bool:
         return False
 
@@ -380,6 +384,36 @@ class XControlledResource(XPredicate):
             + str(self.size)
             + ")"
         )
+
+
+@ifdregistry.register_tag("cap", XPredicate)
+class XCaptures(XPredicate):
+    """A value with the provenance of the pointer term may leave the function
+    only through the given channels (analyzer issue #79, captures(i, C)).
+
+    * tags[1]: channels: "none", "ret" (return value only), or "all"
+    * args[0]: index of pointer term (argument) in interface dictionary
+    """
+
+    def __init__(
+            self, ifd: "InterfaceDictionary", ixval: IT.IndexedTableValue
+    ) -> None:
+        XPredicate.__init__(self, ifd, ixval)
+
+    @property
+    def term(self) -> "STerm":
+        return self.get_iterm(0)
+
+    @property
+    def channels(self) -> str:
+        return self.tags[1]
+
+    @property
+    def is_captures(self) -> bool:
+        return True
+
+    def __str__(self) -> str:
+        return "captures(" + str(self.term) + ", " + self.channels + ")"
 
 
 @ifdregistry.register_tag("cf", XPredicate)

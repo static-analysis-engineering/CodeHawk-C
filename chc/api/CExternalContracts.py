@@ -47,6 +47,10 @@ A specification is judged on two axes:
 
 Postconditions are optional: missing ones lose precision only.
 
+A captures side effect (captures(i, C), does not declare the effects axis:
+it bounds where the provenance of an argument may go, not what the function
+writes or frees. A missing captures means all (sound).
+
 A specification is complete if both axes are declared, partial otherwise. A
 library summary of the analyzer takes precedence over the contract at call
 sites and is complete by construction (it is part of the model).
@@ -67,6 +71,12 @@ if TYPE_CHECKING:
 DISPLAY_NAMES = {"aconst": "const"}
 
 EFFECTS_UNKNOWN = "chkc_effects_unknown"
+
+
+def is_frame_effect(p: str) -> bool:
+    """Side effects that declare the effects axis (all but captures)."""
+    return not p.startswith("captures(")
+
 REQUIRES_NONE = "chkc_requires_none"
 
 
@@ -159,7 +169,9 @@ class CExternalContract:
             return None
         names: List[str] = []
         for a in self.attributes:
-            conds = a.preconditions if kind == "pre" else a.sideeffects
+            conds = (
+                a.preconditions if kind == "pre"
+                else [x for x in a.sideeffects if is_frame_effect(x)])
             if len(conds) > 0 and a.name not in names:
                 names.append(a.name)
         if self.from_contract_file:
@@ -171,7 +183,8 @@ class CExternalContract:
         """How the effects are declared; None if they are not."""
         if self._has_marker(EFFECTS_UNKNOWN):
             return "declared unknown (" + EFFECTS_UNKNOWN + ")"
-        return self._basis(self.sideeffects, "side")
+        return self._basis(
+            [x for x in self.sideeffects if is_frame_effect(x)], "side")
 
     @property
     def preconditions_basis(self) -> Optional[str]:
