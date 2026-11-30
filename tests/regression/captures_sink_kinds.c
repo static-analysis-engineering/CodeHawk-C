@@ -14,19 +14,19 @@
      local (q = p with &q taken, also in addr_of_copy: a copy whose address
      is taken is not a copy, so the sink is the store, not &q); conversion in
      (uintptr_t)p == 0x1000; inline assembly operand; g = strcpy(p, s)
-     (strcpy returns its first argument on every outcome);
+     (strcpy returns its first argument on every outcome); the address of
+     the parameter (&p, repr_access): the exposed value is the content of p,
+     represented by the memory variable at the stack address of p (p is
+     address-taken), which holds the argument value from function entry
+     (#81);
    - open: variadic argument; g = strchr(p, 'a'): the relation return >= p
      holds only on the success outcome (the error outcome returns NULL), so
-     there is no violation without a witness that the byte is found; the
-     address of the parameter (&p, in repr_access and after p = &h in
-     addr_param_reassigned): the exposed value is the content of p, which is
-     represented by the memory variable at the stack address of p (p is
-     address-taken), and that variable has no exact value (the facts of the
-     local variable p are stale for an address-taken p and are not used);
-     p = &h is not a sink (&h is not derived from p);
-   - safe: q = p; q = &h; g = q (the stored value has a global base); the
-     arguments of strcpy and strchr (captures ret, pointer return type;
-     captures none for s);
+     there is no violation without a witness that the byte is found;
+   - safe: q = p; q = &h; g = q (the stored value has a global base); &p
+     after p = &h (addr_param_reassigned: the content of p has a global
+     base; p = &h is not a sink, &h is not derived from p); the arguments of
+     strcpy and strchr (captures ret, pointer return type; captures none for
+     s);
    - none: dereferences, pointer comparison, sizeof. */
 
 #include <stdint.h>
