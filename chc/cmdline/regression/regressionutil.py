@@ -34,7 +34,7 @@ import shutil
 import sys
 import tempfile
 
-from typing import Any, Dict, List, NoReturn, TYPE_CHECKING
+from typing import Any, cast, Dict, List, NoReturn, TYPE_CHECKING
 
 from chc.app.CApplication import CApplication
 from chc.linker.CLinker import CLinker
@@ -50,6 +50,7 @@ if TYPE_CHECKING:
     from chc.app.CFile import CFile
     from chc.app.CFunction import CFunction
     from chc.proof.OutputParameterStatus import OutputParameterStatus
+    from chc.proof.CPOPredicate import CPONoCapture
 
 
 def print_error(m: str) -> None:
@@ -444,6 +445,39 @@ def check_expectations(
                     "Failed: Expected spo " + s + ":" + str(c)
                     + ", but found " + s + ":" + str(spostatus.get(s, 0)))
                 break
+
+    # optional (analyzer issue #79): the no-capture proof obligations per
+    # function, as {"function": ["kind:status", ...]} in any order, with kind
+    # the sink kind (st, ret, arg, cv, ao, asm, sr) and a prefix "P:" for a
+    # primary proof obligation (declared captures of an exported function);
+    # every function with no-capture proof obligations must be listed
+    expectednocap = testspec.get("expected-no-capture")
+    if resultmsg.startswith("Passed") and expectednocap is not None:
+        nocap: Dict[str, List[str]] = {}
+        nocaplines: Dict[str, List[str]] = {}
+        for fn in fns:
+            for (prefix, pos) in (("P:", fn.get_ppos()), ("", fn.get_spos())):
+                for po in pos:
+                    if po.predicate_name != "no-capture":
+                        continue
+                    kind = cast("CPONoCapture", po.predicate).sink_kind
+                    entry = prefix + kind + ":" + po.status
+                    nocap.setdefault(fn.name, []).append(entry)
+                    nocaplines.setdefault(fn.name, []).append(
+                        entry + "@" + str(po.line))
+        nocapfailed: List[str] = []
+        for f in sorted(set(nocap.keys()) | set(expectednocap.keys())):
+            found = sorted(nocap.get(f, []))
+            if found != sorted(expectednocap.get(f, [])):
+                nocapfailed.append(f)
+                print_error(
+                    cfilename + ": no-capture proof obligations of " + f
+                    + ": expected " + str(sorted(expectednocap.get(f, [])))
+                    + ", but found " + str(sorted(nocaplines.get(f, []))))
+        if len(nocapfailed) > 0:
+            resultmsg = (
+                "Failed: no-capture proof obligations of "
+                + ", ".join(nocapfailed))
 
     # number of primary proof obligations at locations that some domain
     # proves unreachable

@@ -686,24 +686,66 @@
         },
         {
             "filename": "captures_param_sinks.c",
+            "expected-no-capture": {
+                "store_global": ["st:violation"],
+                "copy_store": ["st:violation"],
+                "local_struct": ["st:violation"],
+                "conv": ["cv:violation"],
+                "ret_param": ["ret:violation"],
+                "reassigned": ["st:safe"],
+                "pass_arg": ["arg:open"],
+                "result_store": ["arg:open", "sr:open"]
+            },
             "description": "Issue #79, analyzer issues, design captures(i, C) step 2: a no-capture local supporting proof obligation at every capture sink of a pointer parameter; violations (captured) for a store into a global (direct and through a local copy), a store into a local struct field, a conversion to an integer, and a return (channel ret); safe for a store of a copy reassigned to null; open for call arguments and a stored call result (callee guarantees not yet used); none for dereferences and the pointer comparison p == 0 (CIL's integer form)",
             "expected": {"safe": 63, "open": 3},
             "expected-spo": {"violation": 5, "safe": 1, "open": 3}
         },
         {
             "filename": "captures_callee.c",
+            "expected-no-capture": {
+                "call_none": ["arg:safe"],
+                "call_noescape": ["arg:safe"],
+                "call_ret_ignored": ["arg:safe"],
+                "call_ret_stored": ["arg:safe", "st:open"],
+                "call_ret_int": ["arg:open"],
+                "call_all": ["arg:open"],
+                "call_undeclared": ["arg:open"],
+                "call_indirect": ["arg:open"],
+                "lib_memcpy_ignored": ["arg:safe", "arg:safe"],
+                "lib_memcpy_stored": ["arg:safe", "arg:safe", "sr:safe", "sr:violation"],
+                "lib_strlen": ["arg:safe"],
+                "lib_strtol": ["arg:open"]
+            },
             "description": "Issue #79, analyzer issues, design captures(i, C) step 3: capture proof obligations at call arguments and stored call results use the captures of the callee from library summaries (memcpy ret/none, strlen none, strtol all) and declaration attributes (chkc_captures_none/_ret/_all, Clang noescape); ret with an integer return type is open (exposure); indirect and undeclared callees open; g = memcpy(p, s, 4) is a violation (memcpy returns its first argument)",
             "expected": {"safe": 114, "open": 10},
             "expected-spo": {"safe": 10, "open": 6, "violation": 1}
         },
         {
             "filename": "captures_inferred.c",
+            "expected-no-capture": {
+                "helper_ret": ["ret:violation"],
+                "helper_cap": ["st:violation"],
+                "helper_rec": ["arg:open"],
+                "caller_none": ["arg:safe"],
+                "caller_ret": ["arg:safe"],
+                "caller_ret_stored": ["arg:safe", "sr:open"],
+                "caller_cap": ["arg:open"],
+                "caller_rec": ["arg:open"],
+                "chain": ["arg:safe"]
+            },
             "description": "Issue #79, analyzer issues, design captures(i, C) step 3: captures inferred for non-exported functions (none, ret) are recorded as api guarantees, distributed to the call sites by the python front end, and discharge the callers' capture proof obligations in later rounds (transitively: chain in round 2); a capturing helper and recursion stay open",
             "expected": {"safe": 55, "open": 1},
             "expected-spo": {"safe": 6, "open": 4, "violation": 2}
         },
         {
             "filename": "captures_exported.c",
+            "expected-no-capture": {
+                "exp_none_bad": ["P:st:violation"],
+                "exp_none_returns": ["P:ret:violation"],
+                "exp_ret": ["ret:violation"],
+                "call_exp_none": ["arg:safe"],
+                "call_exp_undeclared": ["arg:open"]
+            },
             "description": "Issue #79, analyzer issues, design captures(i, C) step 3: declared captures of exported functions are checked by primary guarantee proof obligations at the capture sinks (2 guarantee violations: store into a global, return with declared none); a return sink with declared ret is covered; a same-file caller uses the declared captures (safe); an exported function without declared captures gets no inferred captures (the call argument of its caller stays open)",
             "expected": {"safe": 36, "open": 3, "violation": 2},
             "expected-spo": {"safe": 1, "open": 1, "violation": 1},
@@ -714,10 +756,36 @@
         },
         {
             "filename": "escape_captures.c",
+            "expected-no-capture": {
+                "helper_ext": ["arg:safe"]
+            },
             "description": "Issue #79, analyzer issues, design captures(i, C) step 4 (phase 1): f(&x) does not make x escape for callees with captures(j, none), or captures(j, ret) with the result discarded (library summaries, attributes, inferred guarantees), so x is not abstracted at later calls; ret with a stored result, all, undeclared, aliased arguments and copies (q = &x) still escape; a stored pointer result of a summarized function (strchr) makes its argument escape; frame assumptions recorded in the function api give the consolidated status (trust-lib for attributes of external functions, proven for inferred guarantees resting on proven capture proof obligations and for the standard library)",
             "expected": {"safe": 109, "open": 15},
             "expected-spo": {"safe": 2},
             "expected-consolidated": {"proven": 99, "trust-lib": 10, "open": 15}
+        },
+        {
+            "filename": "captures_sink_kinds.c",
+            "description": "Issue #79, analyzer issues, design captures(i, C) step 6: one function per capture sink kind and non-sink of a pointer parameter, checked per function (expected-no-capture): violations for array decay, field and element addresses, pointer arithmetic, a conditional lowered to branches, stores through a pointer and into address-taken locals, an integer conversion compared with a constant, an asm operand and a stored strcpy result; open for a variadic argument, a stored strchr result (the relation to the argument holds only on the success outcome) and the address of the parameter (the exposed value is its content, the memory variable of the address-taken parameter, which has no exact value); safe for a copy reassigned to a global address and the arguments of strcpy and strchr; no proof obligations for dereferences, pointer comparisons and sizeof",
+            "expected-no-capture": {
+                "arr_decay": ["st:violation"],
+                "field_addr": ["st:violation"],
+                "index_addr": ["st:violation"],
+                "ptr_arith": ["st:violation"],
+                "ternary": ["st:violation"],
+                "store_mem": ["st:violation"],
+                "store_addrtaken": ["st:violation"],
+                "cmp_int": ["cv:violation"],
+                "addr_of_copy": ["st:violation"],
+                "repr_access": ["ao:open"],
+                "addr_param_reassigned": ["ao:open"],
+                "asm_operand": ["asm:violation"],
+                "variadic": ["arg:open"],
+                "reassigned_global": ["st:safe"],
+                "lib_strcpy_ignored": ["arg:safe", "arg:safe"],
+                "lib_strcpy_stored": ["arg:safe", "arg:safe", "sr:safe", "sr:violation"],
+                "lib_strchr_stored": ["arg:safe", "sr:open"]
+            }
         }
     ]
 }
