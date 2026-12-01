@@ -204,6 +204,13 @@
                         {
                             "cfgctxt": "instr:0_stmt:2_if-then_stmt:1",
                             "line": 54,
+                            "predicate": "no-capture",
+                            "status": "open",
+                            "tgtstatus": "open"
+                        },
+                        {
+                            "cfgctxt": "instr:0_stmt:2_if-then_stmt:1",
+                            "line": 54,
                             "predicate": "not-null",
                             "status": "safe:delegated",
                             "tgtstatus": "safe:delegated"
@@ -472,6 +479,13 @@
                         }
                     ],
                     "spos": [
+                        {
+                            "cfgctxt": "instr:0_stmt:2_if-then_stmt:1",
+                            "line": 54,
+                            "predicate": "no-capture",
+                            "status": "open",
+                            "tgtstatus": "open"
+                        },
                         {
                             "cfgctxt": "instr:0_stmt:2_if-then_stmt:1",
                             "line": 54,
@@ -746,6 +760,13 @@
                         {
                             "cfgctxt": "instr:0_stmt:2_if-then_stmt:1",
                             "line": 54,
+                            "predicate": "no-capture",
+                            "status": "open",
+                            "tgtstatus": "open"
+                        },
+                        {
+                            "cfgctxt": "instr:0_stmt:2_if-then_stmt:1",
+                            "line": 54,
                             "predicate": "not-null",
                             "status": "safe:delegated",
                             "tgtstatus": "safe:delegated"
@@ -1014,6 +1035,13 @@
                         }
                     ],
                     "spos": [
+                        {
+                            "cfgctxt": "instr:0_stmt:2_if-then_stmt:1",
+                            "line": 54,
+                            "predicate": "no-capture",
+                            "status": "open",
+                            "tgtstatus": "open"
+                        },
                         {
                             "cfgctxt": "instr:0_stmt:2_if-then_stmt:1",
                             "line": 54,

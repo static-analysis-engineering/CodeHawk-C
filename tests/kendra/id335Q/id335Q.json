@@ -66,6 +66,13 @@
                             "status": "safe:delegated",
                             "tgtstatus": "safe:delegated",
                             "type": "callsite"
+                        },
+                        {
+                            "cfgctxt": "instr:0_stmt:3",
+                            "line": 58,
+                            "predicate": "no-capture",
+                            "status": "safe:delegated",
+                            "tgtstatus": "safe:delegated"
                         }
                     ]
                 },
@@ -317,6 +324,13 @@
                             "status": "safe:delegated",
                             "tgtstatus": "safe:delegated",
                             "type": "callsite"
+                        },
+                        {
+                            "cfgctxt": "instr:0_stmt:3",
+                            "line": 58,
+                            "predicate": "no-capture",
+                            "status": "safe:delegated",
+                            "tgtstatus": "safe:delegated"
                         }
                     ]
                 },
@@ -568,6 +582,13 @@
                             "status": "safe:delegated",
                             "tgtstatus": "safe:delegated",
                             "type": "callsite"
+                        },
+                        {
+                            "cfgctxt": "instr:0_stmt:3",
+                            "line": 58,
+                            "predicate": "no-capture",
+                            "status": "safe:delegated",
+                            "tgtstatus": "safe:delegated"
                         }
                     ]
                 },
@@ -819,6 +840,13 @@
                             "status": "safe:delegated",
                             "tgtstatus": "safe:delegated",
                             "type": "callsite"
+                        },
+                        {
+                            "cfgctxt": "instr:0_stmt:3",
+                            "line": 58,
+                            "predicate": "no-capture",
+                            "status": "safe:delegated",
+                            "tgtstatus": "safe:delegated"
                         }
                     ]
                 },

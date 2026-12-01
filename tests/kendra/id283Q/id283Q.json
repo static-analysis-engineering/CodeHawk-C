@@ -63,7 +63,14 @@
 			    "predicate": "value-constraint",
 			    "status": "safe",
 			    "tgtstatus": "safe"
-			}
+			},
+                        {
+                            "cfgctxt": "return_stmt:1",
+                            "line": 52,
+                            "predicate": "no-capture",
+                            "status": "violation",
+                            "tgtstatus": "violation"
+                        }
 		    ]
                 },
                 "main": {
@@ -287,6 +294,13 @@
 			    "predicate": "value-constraint",
 			    "status": "safe",
 			    "tgtstatus": "safe"
+			},
+                        {
+                            "cfgctxt": "return_stmt:1",
+                            "line": 52,
+                            "predicate": "no-capture",
+                            "status": "violation",
+                            "tgtstatus": "violation"
 			}
                     ]
                 },
@@ -511,6 +525,13 @@
 			    "predicate": "value-constraint",
 			    "status": "safe",
 			    "tgtstatus": "safe"
+			},
+                        {
+                            "cfgctxt": "return_stmt:1",
+                            "line": 52,
+                            "predicate": "no-capture",
+                            "status": "violation",
+                            "tgtstatus": "violation"
 			}
                     ]
                 },
@@ -735,6 +756,13 @@
 			    "predicate": "value-constraint",
 			    "status": "safe",
 			    "tgtstatus": "safe"
+			},
+                        {
+                            "cfgctxt": "return_stmt:1",
+                            "line": 52,
+                            "predicate": "no-capture",
+                            "status": "violation",
+                            "tgtstatus": "violation"
 			}
                     ]
                 },
