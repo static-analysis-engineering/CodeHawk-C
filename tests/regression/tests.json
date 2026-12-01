@@ -824,6 +824,16 @@
             "expected": {"safe": 71},
             "expected-spo": {"open": 2, "violation": 1, "safe": 1},
             "expected-consolidated": {"proven": 68, "trust-ext": 1, "dep-open": 1, "dep-fail": 1}
+        },
+        {
+            "filename": "summary_postconditions.c",
+            "description": "Issue #78 step 2, analyzer issues: library-summary initialized / initialized-range / allocation-base moved from the side effects to the postconditions, so an out-parameter postcondition holds only in the success outcome when the summary has an error discriminator (stat: zero-negone, error iff return == -1, field st_mode; time: error iff return == -1; writes-errno is not a discriminator). Proven (contract): stat_checked (st.st_mode), time_checked (t). Open: stat_unchecked and time_unchecked (error outcome not excluded; previously the side effect made st.st_mode initialized unconditionally, unsound on failure), stat_other_field (only st_mode is stated); the other open proof obligations are preconditions of stat on path, no-capture of path, and casts",
+            "expected": {"safe": 58, "open": 13}
+        },
+        {
+            "filename": "formatted_input_conditional.c",
+            "description": "Issue #78 step 2, analyzer issues: formatted-input (fscanf, sscanf; formatted-input(arg n) names the format argument) initializes the k-th pointer argument after the format only if the return value is at least k (C11 7.21.6.2p16; sound with %*d and %n), instead of unconditionally. Proven (contract): one_checked (== 1), two_all (== 2, 2 proof obligations), two_partial_first (>= 1 for the first argument), sscanf_checked; prior_kept is proven locally (initialized before the call, kept in the outcome where the condition fails). Open: one_unchecked (input failure or EOF not excluded), two_partial (y needs return >= 2); the other 2 open proof obligations are preconditions of sscanf on s",
+            "expected": {"safe": 202, "open": 4}
         }
     ]
 }
