@@ -34,7 +34,8 @@ from typing import (
 
 import chc.util.fileutil as UF
 
-from chc.proof.CFunctionPO import analysis_levels, default_analysis_level
+from chc.proof.CFunctionPO import (
+    analysis_levels, default_analysis_level, po_behavior_categories)
 from chc.proof.ConsolidatedStatus import (
     ConsolidatedStatus, consolidated_categories, consolidated_descriptions)
 
@@ -1255,6 +1256,7 @@ def project_proofobligation_stats_tostring(
     lines.append(
         proofobligation_stats_tostring(
             tagpporesults, tagsporesults, extradsmethods=extradsmethods))
+    lines.append(category_stats_tostring(tagpporesults, tagsporesults))
     if showconsolidated:
         cons = ConsolidatedStatus(capp, closedprogram, entrypoints)
         lines.append(
@@ -1338,6 +1340,7 @@ def project_proofobligation_stats_dict_to_string(
         tagpporesults = stats_dict["tagresults"]["ppos"]
         tagsporesults = stats_dict["tagresults"]["spos"]
         lines.append(proofobligation_stats_tostring(tagpporesults, tagsporesults))
+        lines.append(category_stats_tostring(tagpporesults, tagsporesults))
 
         if showconsolidated and "consolidated" in stats_dict:
             lines.append(
@@ -1359,6 +1362,107 @@ def project_proofobligation_stats_dict_to_string(
     else:
         lines.append("Zero primary proof obligations")
 
+    return "\n".join(lines)
+
+
+"""Safety category of the proof obligation predicates that state a condition
+for memory safety, for initialization, or for defined signed integer
+arithmetic. The other predicates are listed by the category of behavior that
+results if their condition fails (implementation-defined, value-wrap-around;
+see CFunctionPO.po_behavior_categories), or as other."""
+predicate_categories: Dict[str, str] = {
+    "allocation-base": "memory",
+    "buffer": "memory",
+    "common-base": "memory",
+    "common-base-type": "memory",
+    "controlled-resource": "memory",
+    "in-scope": "memory",
+    "index-lower-bound": "memory",
+    "index-upper-bound": "memory",
+    "lower-bound": "memory",
+    "no-overlap": "memory",
+    "not-null": "memory",
+    "null-terminated": "memory",
+    "ptr-lower-bound": "memory",
+    "ptr-upper-bound": "memory",
+    "ptr-upper-bound-deref": "memory",
+    "stack-address-escape": "memory",
+    "upper-bound": "memory",
+    "valid-mem": "memory",
+    "initialized": "initialization",
+    "initialized-range": "initialization",
+    "locally-initialized": "initialization",
+    "int-overflow": "signed-integer",
+    "int-underflow": "signed-integer",
+    "non-negative": "signed-integer",
+    "not-zero": "signed-integer",
+    "width-overflow": "signed-integer",
+}
+
+safety_categories: List[str] = [
+    "memory", "initialization", "signed-integer"] + analysis_levels[1:] + ["other"]
+
+
+def predicate_category(tag: str) -> str:
+    """Returns the safety category of the predicate with the given name."""
+
+    if tag in predicate_categories:
+        return predicate_categories[tag]
+    return po_behavior_categories.get(tag, "other")
+
+
+def category_stats_tostring(
+        tagpporesults: Dict[str, Dict[str, int]],
+        tagsporesults: Dict[str, Dict[str, int]]) -> str:
+    """Open and violated proof obligations aggregated by safety category.
+
+    Args:
+      tagpporesults: predicate -> discharge method -> count (primary)
+      tagsporesults: predicate -> discharge method -> count (supporting)
+    Returns:
+      table with, per safety category, the number of proof obligations, the
+      number that is open, and the number that is violated
+    """
+
+    def aggregate(
+            tagresults: Dict[str, Dict[str, int]]) -> Dict[str, Dict[str, int]]:
+        result: Dict[str, Dict[str, int]] = {}
+        for (tag, counts) in tagresults.items():
+            cat = predicate_category(tag)
+            result.setdefault(cat, {"total": 0, "open": 0, "violated": 0})
+            # the overlay columns are also counted under a discharge method
+            result[cat]["total"] += sum(
+                v for (k, v) in counts.items() if k not in overlaymethods)
+            result[cat]["open"] += counts.get("open", 0)
+            result[cat]["violated"] += counts.get("violated", 0)
+        return result
+
+    lines: List[str] = []
+    lines.append("\n\nProof obligations by safety category")
+    lines.append("~" * 80)
+    for (title, tagresults) in [
+            ("Primary", tagpporesults), ("Supporting", tagsporesults)]:
+        if len(tagresults) == 0:
+            continue
+        agg = aggregate(tagresults)
+        lines.append("\n" + title + " Proof Obligations")
+        lines.append(
+            "category".ljust(26)
+            + "total".rjust(10)
+            + "open".rjust(10)
+            + "violated".rjust(10)
+            + "% open".rjust(10))
+        lines.append("-" * 66)
+        for cat in safety_categories:
+            if cat in agg:
+                c = agg[cat]
+                pct = (100.0 * c["open"] / c["total"]) if c["total"] > 0 else 0.0
+                lines.append(
+                    cat.ljust(26)
+                    + str(c["total"]).rjust(10)
+                    + str(c["open"]).rjust(10)
+                    + str(c["violated"]).rjust(10)
+                    + "{:.2f}".format(pct).rjust(10))
     return "\n".join(lines)
 
 
