@@ -13,6 +13,7 @@ chc/bin/*/parseFile
 # Regression test artifacts
 tests/regression/*.cch.tar.gz
 tests/regression/*/*.cch.tar.gz
+tests/regression/*/cch_contracts/memory_effects.xml
 tests/kendra/*/*.cch.tar.gz
 tests/attributes/*.cch.tar.gz
 

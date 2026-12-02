@@ -1,5 +1,5 @@
 {
-    "last-updated": "2026-11-27",
+    "last-updated": "2026-12-02",
     "tests": [
         {
             "filename": "bool_integer_promotion.c",
@@ -824,6 +824,55 @@
             "expected": {"safe": 71},
             "expected-spo": {"open": 2, "violation": 1, "safe": 1},
             "expected-consolidated": {"proven": 68, "trust-ext": 1, "dep-open": 1, "dep-fail": 1}
+        },
+        {
+            "filename": "null_tested_parameter.c",
+            "description": "Not-null from a null test on a pointer parameter: set_if dereferences p inside if (p != NULL); the pointer-set domain removes the NULL companion region of p in the test, and the not-null checker now uses that (a CBaseVar region with a NULL companion is not null when no NULL symbol is left in the set), so not-null(p) is discharged locally. Before, it was delegated to the api: set_if and its caller reset had the precondition not-null, and the call set_if(NULL, 1) was a not-null violation (supporting proof obligations safe:2, violation:1). deref, without a test, still delegates not-null(p)",
+            "expected": {
+                "safe": 29
+            },
+            "expected-spo": {
+                "safe": 1,
+                "violation": 0
+            },
+            "expected-api-assumptions": {
+                "set_if": [],
+                "reset": [],
+                "deref": ["initialized((p)[0])", "not-null(p)"]
+            },
+            "expected-consolidated": {
+                "proven": 27,
+                "trust-ext": 2
+            }
+        },
+        {
+            "filename": "struct_invariant_project",
+            "project": true,
+            "files": ["ivec.c"],
+            "memory-effects": true,
+            "description": "Struct field invariants and inferred memory effects (project test: ivec.c, cch_contracts/globaldefs.xml declares not-null, valid-mem, in-scope, lower-bound, upper-bound for ivec_t.data). Guarantee side: the proof obligations at v->data = d in ivec_create (not-null and in-scope added by the invariant) are safe. Assume side: the proof obligations on the field read v->data in ivec_set and ivec_get, and on the local copy d in ivec_sum, are discharged by the invariant (trust-user in the consolidated status); for the copy, valid-mem and in-scope need ivec_sum to be inferred to never deallocate memory (memory-effects: 5 of 8 functions), and valid-mem(v) after the call to ivec_note is discharged by the inferred side effect. In ivec_drop the copy is used after free(v->data): valid-mem(d) and in-scope(d) stay open. The upper bounds of the accesses v->data[i] stay open (no relation between the buffer size and v->size, cf. struct_heap_invariant.c). ivec_rename stores a char pointer in a field: no null-terminated proof obligation. Limit, recorded so that a fix changes it visibly: in ivec_stale the field is read after free(v->data) and the proof obligations on that read are discharged by the invariant (the lifetime of the object a field points to is assumed, not checked)",
+            "expected": {
+                "safe": 267,
+                "open": 19
+            },
+            "expected-file-ppos": {
+                "ivec": 286
+            },
+            "expected-predicates": {
+                "null-terminated": 0
+            },
+            "expected-spo": {
+                "open": 1,
+                "violation": 1
+            },
+            "expected-consolidated": {
+                "proven": 211,
+                "trust-user": 32,
+                "trust-ext": 23,
+                "dep-open": 1,
+                "open": 19
+            },
+            "goal": "improve"
         }
     ]
 }

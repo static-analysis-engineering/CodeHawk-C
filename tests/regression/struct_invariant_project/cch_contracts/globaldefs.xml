@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<codehawk-contract-file>
+  <global-definitions>
+    <struct-invariants>
+      <struct name="ivec_t">
+        <field name="data" properties="not-null,valid-mem,in-scope,lower-bound,upper-bound"/>
+      </struct>
+    </struct-invariants>
+  </global-definitions>
+</codehawk-contract-file>

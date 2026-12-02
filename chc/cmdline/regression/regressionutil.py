@@ -37,6 +37,7 @@ import tempfile
 from typing import Any, cast, Dict, List, NoReturn, TYPE_CHECKING
 
 from chc.app.CApplication import CApplication
+import chc.app.MemoryEffects as ME
 from chc.linker.CLinker import CLinker
 from chc.cmdline.AnalysisManager import AnalysisManager
 from chc.cmdline.ParseManager import ParseManager
@@ -292,6 +293,17 @@ def run_regression_test_project(
     capp = CApplication(
         projectpath, projectname, targetpath, contractpath,
         keep_system_includes=True)
+
+    # optional: "memory-effects": true runs the inference of the functions
+    # that never deallocate memory, as c-project analyze does; without it an
+    # earlier result is removed, so that the analyzer does not use it
+    if testspec.get("memory-effects", False):
+        indirect = ME.read_indirect_pam_fields(contractpath)
+        (pam, reasons) = ME.infer_preserves_all_memory(capp, indirect)
+        ME.save_memory_effects(contractpath, pam, reasons, indirect)
+    else:
+        ME.remove_memory_effects(contractpath)
+
     am = AnalysisManager(
         capp,
         verbose=False,
