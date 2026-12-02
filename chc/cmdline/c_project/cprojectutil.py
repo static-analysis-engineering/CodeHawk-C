@@ -42,6 +42,7 @@ from typing import (
 
 from chc.app.CApplication import CApplication
 from chc.app.CPrettyPrinter import CPrettyPrinter
+import chc.app.MemoryEffects as ME
 
 from chc.cmdline.AnalysisManager import AnalysisManager
 from chc.cmdline.ParseManager import ParseManager
@@ -567,6 +568,7 @@ def cproject_analyze_project(args: argparse.Namespace) -> NoReturn:
     logfilename: Optional[str] = args.logfilename
     logfilemode: str = args.logfilemode
     excludefiles: List[str] = args.exclude
+    infer_memory_effects: bool = not args.no_infer_memory_effects
 
     if excludefiles is None:
         excludefiles = []
@@ -619,6 +621,22 @@ def cproject_analyze_project(args: argparse.Namespace) -> NoReturn:
         contractpath,
         keep_system_includes=keep_system_includes,
         excludefiles=excludefiles)
+
+    # whole-program inference of functions that never deallocate memory;
+    # consumed by the analyzer through memory_effects.xml
+    if infer_memory_effects:
+        indirect = ME.read_indirect_pam_fields(contractpath)
+        (pam, reasons) = ME.infer_preserves_all_memory(capp, indirect)
+        ME.save_memory_effects(contractpath, pam, reasons, indirect)
+        print(
+            "Memory effects: "
+            + str(len(pam))
+            + " of "
+            + str(len(pam) + len(reasons))
+            + " functions inferred to never deallocate memory")
+    else:
+        # do not let the analyzer use the result of an earlier inference
+        ME.remove_memory_effects(contractpath)
 
     try:
         am = AnalysisManager(

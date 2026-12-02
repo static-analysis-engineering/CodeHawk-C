@@ -1839,6 +1839,11 @@ def parse() -> argparse.Namespace:
         help=(
             "Exclude file from analysis. To exclude multiple files, use "
             "this option for each file, e.g. -x dir1/f1.c, -x dir2/f2.c"))
+    cprojectanalyze.add_argument(
+        "--no-infer-memory-effects",
+        action="store_true",
+        help=("do not infer which functions never deallocate memory "
+              "(memory_effects.xml in the contract directory)"))
     cprojectanalyze.set_defaults(func=P.cproject_analyze_project)
 
     # --- report
