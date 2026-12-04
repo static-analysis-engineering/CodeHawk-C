@@ -788,6 +788,46 @@ class XNoOverlap(XPredicate):
         return "no-overlap(" + str(self.term1) + "," + str(self.term2) + ")"
 
 
+@ifdregistry.register_tag("cond", XPredicate)
+class XConditional(XPredicate):
+    """Predicate that holds (or is required) only if a guard holds.
+
+    The guard is not-null or null of an argument (e.g., recvfrom:
+    address != NULL implies that *address_len is initialized).
+
+    * args[0]: index of the guard predicate in interface dictionary
+    * args[1]: index of the predicate in interface dictionary
+    """
+
+    def __init__(
+            self, ifd: "InterfaceDictionary", ixval: IT.IndexedTableValue
+    ) -> None:
+        XPredicate.__init__(self, ifd, ixval)
+
+    @property
+    def guard(self) -> XPredicate:
+        return self.ifd.get_xpredicate(int(self.args[0]))
+
+    @property
+    def predicate(self) -> XPredicate:
+        return self.ifd.get_xpredicate(int(self.args[1]))
+
+    def write_mathml(self, cnode: ET.Element, signature: List[str]) -> None:
+        anode = ET.Element("apply")
+        opnode = ET.Element("implies")
+        gnode = ET.Element("math")
+        self.guard.write_mathml(gnode, signature)
+        pnode = ET.Element("math")
+        self.predicate.write_mathml(pnode, signature)
+        anode.append(opnode)
+        anode.extend(list(gnode))
+        anode.extend(list(pnode))
+        cnode.append(anode)
+
+    def __str__(self) -> str:
+        return "implies(" + str(self.guard) + ", " + str(self.predicate) + ")"
+
+
 @ifdregistry.register_tag("nn", XPredicate)
 class XNotNull(XPredicate):
     """Term is not null.
