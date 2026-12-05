@@ -962,6 +962,34 @@
             "filename": "buffer_size_named_array.c",
             "description": "Analyzer issue #90 (UNSOUND, fixed): the size and offset in bytes of a named array are its element count times the size of its element type, not of the proof obligation type (which differs after a cast). memset_var: int a[10], memset(a, 0, n) with n == 40, ptr-upper-bound (typ void) proven 40 <= 40 (before: size 10 bytes, false violation). Violations: memset_over (44 <= 40), end_ptr (char b[10], ((int *) b) + 3: 12 < 10; before: size 40). Analyzer issue #91 (UNSOUND, fixed): ptr-upper-bound-deref requires the end of the accessed element (offset + sizeof(T)) to be within the buffer; read_oob ((int *) b)[2] reads bytes 8..11 of char b[10]: violation (12 <= 10), was proven safe (8 < 10; before #90 with size 40); end_ptr is a deref PO: 16 <= 10. Open: initialized(*((int *) b + 2))",
             "expected": {"safe": 47, "open": 1, "violation": 3}
+        },
+        {
+            "filename": "notnull_guarded_param.c",
+            "description": "Analyzer issue #96: a null check on a pointer parameter (p != NULL, p == NULL, !p, and p as a condition: truthy_guard, cFS OSAL OS_CreateSocketName, where translate_condition did not match an uncast pointer lval) removes the null symbol from its region set (sym_pointersets); a region set without null symbol proves not-null (before: CBaseVar regions counted as possibly null, so the dereference was delegated as not-null(p) and callers passing NULL got false violations; cFS OSAL OS_ObjectIdFinalizeNew, OS_GenericBinSemTake_Impl). finalize, take, not_guard: no not-null api assumption; caller passes NULL without proof obligation; unguarded is delegated; malloc result safe after a check, open without (the region of a new-memory return carries a null branch unless the summary states not-null(return))",
+            "expected": {"safe": 107, "open": 8},
+            "expected-api-assumptions": {
+                "finalize": [],
+                "take": ["initialized((timeout)[0])"],
+                "not_guard": ["initialized((p)[0])"],
+                "truthy_guard": ["initialized((p)[0])"],
+                "unguarded": ["not-null(p)", "initialized((p)[0])"],
+                "caller": []
+            }
+        },
+        {
+            "filename": "no_overlap_same_variable.c",
+            "description": "Analyzer issue #97: no-overlap of two addresses of the same variable is decided by their offsets (before: always a violation, worded as stack variable also for globals; cFS OSAL sigprocmask(SIG_SETMASK, &POSIX_GlobalVars.MaximumSigMask, &POSIX_GlobalVars.NormalSigMask)). Safe: distinct struct members (members_global, members_local; C11 6.7.2.1p15), distinct constant indices (const_elements), distinct variables. Violation: same location (same_location, memcpy(buf, buf, 4)). Open: variable indices (var_elements), union members (union_members)",
+            "expected": {"safe": 232, "open": 8, "violation": 1}
+        },
+        {
+            "filename": "summary_dlsym.c",
+            "description": "Analyzer issue #98: the handle of dlsym may be null (default symbol search: glibc RTLD_DEFAULT, cFS OSAL OSAL_DLSYM_DEFAULT_HANDLE; Open Group spec): summary precondition of handle deref-read-null (was deref-read, which adds not-null and gave a false violation for dlsym(NULL, ...) in OSAL OS_SymbolLookup_Impl). No not-null proof obligation or api assumption for the handle (lookup_default, lookup, lookup_opened); no-overlap(handle, name) kept (restrict parameters), safe for a null handle",
+            "expected": {"safe": 77, "open": 16},
+            "expected-api-assumptions": {
+                "lookup_default": ["not-null(name)"],
+                "lookup": ["not-null(name)"],
+                "lookup_opened": ["not-null(lib)", "not-null(name)"]
+            }
         }
     ]
 }
