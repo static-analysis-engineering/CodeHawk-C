@@ -64,6 +64,7 @@ po_predicate_names: Dict[str, str] = {
     'ew': 'errno-must-written',
     'fc': 'format-cast',
     'ft': 'format-string',
+    'nwc': 'no-write-conversion',
     'ga': 'global-address',
     'ha': 'heap-address',
     'i': 'initialized',
@@ -161,6 +162,10 @@ class CPOPredicate(CFilePredicateRecord):
 
     @property
     def is_format_string(self) -> bool:
+        return False
+
+    @property
+    def is_no_write_conversion(self) -> bool:
         return False
 
     @property
@@ -2084,6 +2089,38 @@ class CPOFormatString(CPOPredicate):
 
     def __str__(self) -> str:
         return "format-string(" + str(self.exp) + ")"
+
+
+@pdregistry.register_tag("nwc", CPOPredicate)
+class CPONoWriteConversion(CPOPredicate):
+    """no-write-conversion(exp): the output format string exp contains no
+    conversion that writes through an argument (%n, C11 7.21.6.1p8).
+
+    A precondition of the printf family: a format with %n writes to the
+    object addressed by the corresponding argument, which the library
+    summaries do not model as a side effect (CERT FIO47-C).
+
+    - args[0]: index exp in cdictionary
+    """
+
+    def __init__(
+            self, pd: "CFilePredicateDictionary", ixval: IT.IndexedTableValue
+    ) -> None:
+        CPOPredicate.__init__(self, pd, ixval)
+
+    @property
+    def exp(self) -> "CExp":
+        return self.cd.get_exp(int(self.args[0]))
+
+    @property
+    def is_no_write_conversion(self) -> bool:
+        return True
+
+    def has_variable(self, vid: int) -> bool:
+        return self.exp.has_variable(vid)
+
+    def __str__(self) -> str:
+        return "no-write-conversion(" + str(self.exp) + ")"
 
 
 @pdregistry.register_tag("va", CPOPredicate)

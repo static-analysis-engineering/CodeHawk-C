@@ -128,7 +128,7 @@
             "filename": "null_terminated_argv_after_guard.c",
             "description": "R10: argv discharge handler uses argc#init (unconstrained formal-parameter value) when composing multiple path guards; after if(argc==0)return then inside if(argc<3), argc is in [1,2] so argv[0] should be valid, but the handler cannot derive 0 < argc#init from the compound constraint; single-guard paths work (argv[1] and argv[2] after the outer guard are safe); 6 open POs for argv[0] (null-terminated, initialized-range, not-null, initialized, ptr-upper-bound, valid-mem), 2 violations from atoi addition overflow",
             "expected": {
-                "safe": 78,
+                "safe": 79,
                 "open": 6,
                 "violation": 2
             },
@@ -307,10 +307,10 @@
         },
         {
             "filename": "library_write_sideeffects.c",
-            "description": "Issue 42: library summaries now list a block-write side effect for every pointer the function writes (58 summaries had a deref-write precondition but no write side effect; memset, read, time recorded the write only as initialization; strtok was marked functional; sscanf had no formatted-input; ioctl had no parameters): previously the written object kept its value and index-upper-bound(x) was safe with x == 0 in the nine write_* functions (now open). A block write through a null pointer, an absent variadic argument, or a non-pointer argument has no effect (guarded_args: safe). initialized(buf[0]) after buf[0] = 0; snprintf(buf, ..) is safe (the byte-sequence violation rule of the initialized checker was removed)",
+            "description": "Issue 42: library summaries now list a block-write side effect for every pointer the function writes (58 summaries had a deref-write precondition but no write side effect; memset, read, time recorded the write only as initialization; strtok was marked functional; sscanf had no formatted-input; ioctl had no parameters): previously the written object kept its value and index-upper-bound(x) was safe with x == 0 in the nine write_* functions (now open). A block write through a null pointer, an absent variadic argument, or a non-pointer argument has no effect (guarded_args: safe). initialized(buf[0]) after buf[0] = 0; snprintf(buf, ..) is safe (the byte-sequence violation rule of the initialized checker was removed). write_strtok: null-terminated(buf) and its dependent bound proven from buf[3] = 0 (element values of an address-taken array, 2026-12-03)",
             "expected": {
-                "safe": 260,
-                "open": 33,
+                "safe": 263,
+                "open": 31,
                 "implementation-defined": 4
             }
         },
@@ -783,10 +783,10 @@
             "expected-no-capture": {
                 "helper_ext": ["arg:safe"]
             },
-            "description": "Issue #79, analyzer issues, design captures(i, C) step 4 (phase 1): f(&x) does not make x escape for callees with captures(j, none), or captures(j, ret) with the result discarded (library summaries, attributes, inferred guarantees), so x is not abstracted at later calls; ret with a stored result, all, undeclared, aliased arguments and copies (q = &x) still escape; a stored pointer result of a summarized function (strchr) makes its argument escape; frame assumptions recorded in the function api give the consolidated status (trust-lib for attributes of external functions, proven for inferred guarantees resting on proven capture proof obligations and for the standard library)",
-            "expected": {"safe": 109, "open": 15},
+            "description": "Issue #79, analyzer issues, design captures(i, C) step 4 (phase 1): f(&x) does not make x escape for callees with captures(j, none), or captures(j, ret) with the result discarded (library summaries, attributes, inferred guarantees), so x is not abstracted at later calls; ret with a stored result, all, undeclared, aliased arguments and copies (q = &x) still escape; a stored pointer result of a summarized function (strchr) makes its argument escape; frame assumptions recorded in the function api give the consolidated status (trust-lib for attributes of external functions, proven for inferred guarantees resting on proven capture proof obligations and for the standard library). f_strchr: null-terminated(buf) and its dependent bound proven from buf[1] = 0 (element values of an address-taken array, 2026-12-03)",
+            "expected": {"safe": 111, "open": 13},
             "expected-spo": {"safe": 2},
-            "expected-consolidated": {"proven": 99, "trust-lib": 10, "open": 15}
+            "expected-consolidated": {"proven": 101, "trust-lib": 10, "open": 13}
         },
         {
             "filename": "captures_sink_kinds.c",
@@ -824,6 +824,144 @@
             "expected": {"safe": 71},
             "expected-spo": {"open": 2, "violation": 1, "safe": 1},
             "expected-consolidated": {"proven": 68, "trust-ext": 1, "dep-open": 1, "dep-fail": 1}
+        },
+        {
+            "filename": "summary_postconditions.c",
+            "description": "Issue #78 step 2, analyzer issues: library-summary initialized / initialized-range / allocation-base moved from the side effects to the postconditions, so an out-parameter postcondition holds only in the success outcome when the summary has an error discriminator (stat: zero-negone, error iff return == -1, field st_mode; time: error iff return == -1; writes-errno is not a discriminator). Proven (contract): stat_checked (st.st_mode), time_checked (t). Open: stat_unchecked and time_unchecked (error outcome not excluded; previously the side effect made st.st_mode initialized unconditionally, unsound on failure), stat_other_field (only st_mode is stated); the other open proof obligations are preconditions of stat on path, no-capture of path, and casts",
+            "expected": {"safe": 58, "open": 13}
+        },
+        {
+            "filename": "formatted_input_conditional.c",
+            "description": "Issue #78 step 2, analyzer issues: formatted-input (fscanf, sscanf; formatted-input(arg n) names the format argument) initializes the k-th pointer argument after the format only if the return value is at least k (C11 7.21.6.2p16; sound with %*d and %n), instead of unconditionally. Proven (contract): one_checked (== 1), two_all (== 2, 2 proof obligations), two_partial_first (>= 1 for the first argument), sscanf_checked; prior_kept is proven locally (initialized before the call, kept in the outcome where the condition fails). Open: one_unchecked (input failure or EOF not excluded), two_partial (y needs return >= 2); the other 2 open proof obligations are preconditions of sscanf on s",
+            "expected": {"safe": 202, "open": 4}
+        },
+        {
+            "filename": "frame_attributes.c",
+            "description": "Issue #78 step 3, analyzer issues: GCC const (CIL aconst) and pure on an external declaration give only the side effect functional (modifies nothing; exported in _xc.xml as side, no longer as post; pure previously gave preserves-all-memory and preserves-null-termination). Attribute-derived side effects are not used for the frame of a call until the dependency can be recorded (user decision 2026-12-01, option 1; #78 step 4), so t_const and t_pure equal t_plain: the escaped local x and the global glob are abstracted at the call and the 4 index proof obligations after it are open in each. Control t_lib (strlen, library summary): x and glob are kept and the 4 index proof obligations are safe. The other open proof obligations are integer overflow of the sums and the preconditions of strlen on s",
+            "expected": {"safe": 59, "open": 30}
+        },
+        {
+            "filename": "summary_fprintf.c",
+            "description": "Issue #78 step 3, analyzer issues (functional summaries): fprintf returns a negative value on an output or encoding error (C11 7.21.6.1p14), so geq(return, 0) is now the success postcondition with error postcondition lt(return, 0) (was geq(return, 0) unconditionally, unsound); functional (modifies nothing) replaced by preserves-all-memory and block-write(stream) (FILE object, C11 7.21.1p2). Open: ret_unchecked index lower and upper bound (the lower bound was proven by the unconditional postcondition). Proven: ret_checked (guard). New proof obligation no-write-conversion(format) (user decision 2026-12-01; precondition for every output format string): violation in with_n (\"abc%n\"), safe for literals without %n including with_newline (control characters), open in nonliteral_fmt; the other open proof obligations there are format-string, var-args and the string preconditions on fmt; elsewhere initialized(*f) and no-capture of f at each call",
+            "expected": {"safe": 107, "open": 12, "violation": 1}
+        },
+        {
+            "filename": "summary_printf.c",
+            "description": "Issue #78 step 3, analyzer issues (functional summaries): printf. functional (modifies nothing) replaced by preserves-all-memory (the stdout FILE object is modified but cannot be named in a summary; gap recorded in #78); new postcondition geq(return, 0) with error postcondition lt(return, 0) (C11 7.21.6.3p3). Open: ret_unchecked index lower and upper bound; fmt_plain and fmt_newline format-cast long to int (%d); fmt_tab varargs (a format with a control character other than newline is not interpreted by get_format_spec, so no format-cast proof obligation is generated, analyzer issue). Proven: ret_checked (guard). Violation: no-write-conversion in with_n; safe in all other calls, including fmt_tab (the raw literal is parsed)",
+            "expected": {"safe": 89, "open": 5, "violation": 1}
+        },
+        {
+            "filename": "summary_vfprintf.c",
+            "description": "Issue #78 step 3, analyzer issues (functional summaries): vfprintf. functional (modifies nothing) replaced by preserves-all-memory and block-write(stream); geq(return, 0) is now the success postcondition with error postcondition lt(return, 0) (C11 7.21.6.8p3; was unconditional, unsound). Open: ret_unchecked index lower and upper bound (the lower bound was proven before). Proven: ret_checked (guard). Violation: no-write-conversion in with_n. Records analyzer issue #86 (current behavior, not correct): the format arguments are matched against the va_list itself, so var-args is safe (n:1 matched by ap) and format-cast(ap, va_list -> int) is open at both %d calls; the other open proof obligations are initialized(*f) and no-capture of f",
+            "expected": {"safe": 72, "open": 7, "violation": 1}
+        },
+        {
+            "filename": "summary_vprintf.c",
+            "description": "Issue #78 step 3, analyzer issues (functional summaries): vprintf. functional (modifies nothing) replaced by preserves-all-memory (the stdout FILE object is modified but cannot be named in a summary, as for printf); postcondition geq(return, 0) and error postcondition lt(return, 0) were already present. Open: ret_unchecked index lower and upper bound. Proven: ret_checked (guard). Violation: no-write-conversion in with_n. Records analyzer issue #86 (current behavior, not correct): var-args safe and format-cast(ap, va_list -> int) open at both %d calls",
+            "expected": {"safe": 54, "open": 4, "violation": 1}
+        },
+        {
+            "filename": "summary_dprintf.c",
+            "description": "Issue #78 step 3, analyzer issues (functional summaries): dprintf (POSIX). functional (modifies nothing) replaced by preserves-all-memory and captures(format, none) (the write to the file descriptor is an I/O effect without a predicate, not modeled); geq(return, 0) is now the success postcondition with error postcondition lt(return, 0) (POSIX: negative on error; was unconditional, unsound). Open: ret_unchecked index lower and upper bound (the lower bound was proven before). Proven: ret_checked (guard). Violation: no-write-conversion in with_n",
+            "expected": {"safe": 54, "open": 2, "violation": 1}
+        },
+        {
+            "filename": "summary_vdprintf.c",
+            "description": "Issue #78 step 3, analyzer issues (functional summaries): vdprintf (POSIX). Removed precondition no-overlap(stream, format): vdprintf has no stream parameter, the unresolved name became a named constant and gave a meaningless safe no-overlap proof obligation at every call (analyzer issue #87); functional (modifies nothing) replaced by preserves-all-memory (fd write not modeled); new postcondition geq(return, 0) with error postcondition lt(return, 0). Open: ret_unchecked index lower and upper bound. Proven: ret_checked (guard). Violation: no-write-conversion in with_n. Records analyzer issue #86 (current behavior, not correct): var-args safe and format-cast(ap, va_list -> int) open at both %d calls",
+            "expected": {"safe": 51, "open": 4, "violation": 1}
+        },
+        {
+            "filename": "summary_setenv.c",
+            "description": "Issue #78 step 3, analyzer issues (functional summaries): setenv (POSIX). functional (modifies nothing) removed and not replaced by preserves-all-memory, because a pointer returned by getenv may be invalidated by a subsequent setenv (POSIX getenv); const(envname) and const(envval) added (argument strings not modified; previously implied by functional); zero-negone and captures(none) kept. Only change: use_after_setenv valid-mem(p) open (was proven by assumption: setenv preserves all memory). Unchanged: args_kept facts on the argument buffer are kept across the call (now by const); open initialized(*p) (getenv postcondition not applied, null error discriminator) and the string preconditions of setenv on the stack buffer name. Gap (#78): the global environ is modified but not named in the summary",
+            "expected": {"safe": 90, "open": 5}
+        },
+        {
+            "filename": "summary_unsetenv.c",
+            "description": "Issue #78 step 3, analyzer issues (functional summaries): unsetenv (POSIX). functional (modifies nothing) removed and not replaced by preserves-all-memory, because a pointer returned by getenv may be invalidated by a subsequent unsetenv (POSIX getenv); const(name) added (argument string not modified; previously implied by functional); zero-negone and captures(name, none) kept. Only change: use_after_unsetenv valid-mem(p) open (was proven by assumption: unsetenv preserves all memory). Unchanged: arg_kept facts on the argument buffer are kept across the call (now by const); open initialized(*p) (getenv postcondition not applied, null error discriminator) and the string preconditions of unsetenv on the stack buffer name. Gap (#78): the global environ is modified but not named in the summary",
+            "expected": {"safe": 72, "open": 5}
+        },
+        {
+            "filename": "summary_getenv.c",
+            "description": "Issue #78 step 3, analyzer issues (functional summaries): getenv (C11 7.22.4.6, POSIX). functional (modifies nothing) removed and not replaced by preserves-all-memory, because the string returned by an earlier getenv may be overwritten by a subsequent getenv (C11 7.22.4.6p4) or invalidated (POSIX getenv); const(name) added (argument string not modified; previously implied by functional); postconditions (global-address, initialized, null-terminated, not-null, error-post null) and captures(name, none) kept. Only change: use_after_getenv valid-mem(p) open (was proven by assumption: getenv preserves all memory). Unchanged: arg_kept facts on the argument buffer are kept across the call (now by const); open initialized(*p) (getenv postcondition not applied, null error discriminator) and the string preconditions of getenv on the stack buffer name. Gap (#78): the program shall not modify the returned string (C11 7.22.4.6p4); not expressed in the summary",
+            "expected": {"safe": 72, "open": 5}
+        },
+        {
+            "filename": "summary_sendto.c",
+            "description": "Issue #78 step 3, analyzer issues (functional summaries): sendto (POSIX). functional (no side effects) removed: sendto has an observable side effect (I/O on the socket, C11 5.1.2.3p2; not modeled, as for the fd write of dprintf) and modifies no object in program memory other than errno (writes-errno unchanged); replaced by preserves-all-memory plus const(message) and const(dest_addr). Precondition on dest_addr changed from deref-read (implies not-null) to deref-read-null: POSIX ignores dest_addr for connection-mode sockets, and connected_send (NULL/0) had a false not-null violation; not-null(dest_addr) is no longer generated at any call. Kept: deref-read(message, length), post geq(return, 0), error-post eq(return, -1). heap_kept valid-mem(p) proven by preserves-all-memory; args_kept facts on the message and address buffers kept across the call. Open: the initialized-range precondition on the address of heap_kept (parameter addr). args_kept: the address range is proven from memset(&addr, 0, sizeof(addr)) (struct variable rule, 2026-12-03; before: open). The message ranges of connected_send and args_kept (string initializers) are proven from the element values of the address-taken array (2026-12-03; before: open). Also reported (not a counted proof obligation): no-capture(addr) for parameter addr passed as argument 5 (sendto has no captures(dest_addr, none))",
+            "expected": {"safe": 168, "open": 1}
+        },
+        {
+            "filename": "summary_recvfrom.c",
+            "description": "Summary recvfrom (POSIX): precondition on address changed from deref-write (implies not-null) to deref-write-null, because address may be a null pointer (POSIX recvfrom). recv_noaddr (NULL/NULL idiom): not-null(address) no longer generated (was a violation); recv_addr: the safe not-null(&a) no longer generated. Open: recv_zero initialized(buf[0]) after a return of 0 (correct; analyzer issue #89(c), fixed: the post initialized(*buffer), false for a return of 0, is replaced by initialized-range(buffer, return) as for read and pread; not applied: success outcome only). Analyzer issue #88 (fixed): a byte-size length gives ptr-upper-bound with type char (bytes) instead of the target type of the argument (struct sockaddr); recv_addr (16 bytes) and recv_addr6 (struct sockaddr_in6, 28 bytes, not a multiple of 16) address bounds proven (before: byte count used as element count, violation in recv_addr). Analyzer issue #89(a), (b), (d) (fixed): new conditional predicate XConditional (xml implies; guard not-null or null of an argument, evaluated syntactically at the call): the address precondition and a new precondition deref-read(address_len, 1) apply only if address is not null (no obligations for NULL: recv_noaddr, recv_zero lose ptr-upper-bound(NULL, *(socklen_t *) 0) and its supporting checks); the post initialized(*address_len) applies only if address is not null (recv_addr initialized(len) proven by it; recv_noaddr_len: open). New: recv_uninit_len (initialized(*&len) and the dependent address bound open), recv_noaddr_len (initialized(len) open), recv_params (unknown guard: obligations generated, initialized(*addrlen) and the address bound open, not-null(addrlen) delegated; no-capture of addr and addrlen open, not counted)",
+            "expected": {"safe": 160, "open": 6}
+        },
+        {
+            "filename": "summary_accept.c",
+            "description": "Summary accept (POSIX), conditional predicates (implies, analyzer issue #89; guard not-null(address), syntactic): deref-write-null(address, byte-size(*address_len)) (the length was byte-size(address_len), the pointer), deref-read(address_len, 1) (was deref-read-null(address_len) unconditionally), new post initialized(*address_len). accept_noaddr (NULL/NULL): no obligations on address and address_len; accept_addr: address bound 16 <= 16 proven, initialized(len) after the call proven by the guarded post; accept_over: address bound violation (20 > 16); accept_uninit_len: initialized(*&len) and the dependent bound open; accept_params: unknown guard, obligations generated (initialized(*addrlen), address bound open; not-null(addrlen) delegated), no-overlap(addr, addrlen) open; no-capture of addr and addrlen open (not counted)",
+            "expected": {"safe": 89, "open": 5, "violation": 1}
+        },
+        {
+            "filename": "summary_getsockname.c",
+            "description": "Summary getsockname (POSIX; neither pointer may be null): deref-write(address, byte-size(*address_len)) (was deref-write of one struct sockaddr, without the length), deref-read(address_len, 1) (was deref-write; the input value is read), new post initialized(*address_len). gsn_in: bound 16 <= 16 proven, initialized(len) after the call proven by the post; gsn_storage: 128 <= 128 proven; gsn_over: address bound violation (20 > 16); gsn_uninit_len: initialized(*&len) and the dependent bound open; gsn_null: not-null violations for address and address_len",
+            "expected": {"safe": 100, "open": 2, "violation": 3}
+        },
+        {
+            "filename": "summary_write.c",
+            "description": "Issue #78 step 3 (functional summaries): write (POSIX). functional removed (write modifies a file, an observable side effect, not modeled); preserves-all-memory, const(buf) and captures(buf, none) added; deref-read(buf, nbyte) length index-size -> byte-size (ptr-upper-bound type char instead of void; same values). No result change. heap_kept: valid-mem(p) proven (preserves-all-memory), initialized-range(p, 1) open (heap); args_kept: initialized(buf[3]) kept (const); struct_write: bound proven, initialized-range open (member stores); over_write: violation (12 > 8)",
+            "expected": {"safe": 136, "open": 2, "violation": 1}
+        },
+        {
+            "filename": "summary_syslog.c",
+            "description": "Issue #78 step 3 (functional summaries): syslog (POSIX). functional removed (message sent to the system logger, observable, not modeled; no program object modified: %n excluded by no-write-conversion); preserves-all-memory, const(message), captures(message, none) added, as for the printf family. No result change. heap_kept valid-mem(p) and msg_kept initialized(msg[3]) proven after the call; msg_kept: format-string, no-write-conversion, varargs open (format not a literal); with_m: %m not recognized by the output format parser, no-write-conversion and varargs open (analyzer issue); with_n: no-write-conversion violation; with_s: string preconditions of %s on parameter s open; no-capture(s) open (variadic argument, not counted)",
+            "expected": {"safe": 150, "open": 8, "violation": 1}
+        },
+        {
+            "filename": "summary_unlink.c",
+            "description": "Issue #78 step 3 (functional summaries): unlink (POSIX). functional removed (removes a link to a file: observable, not modeled; no program object modified other than errno); preserves-all-memory added, const(path) kept, captures(path, none) added. Primary results unchanged; no-capture(path) for parameter path passed to unlink (heap_kept, ret_index) open -> safe. heap_kept valid-mem(p) and path_kept initialized(path[3]) proven after the call; ret_index: index bounds proven (zero-negone), string preconditions on parameter path open; null_path: not-null violation",
+            "expected": {"safe": 121, "open": 6, "violation": 1},
+            "expected-spo": {"safe": 2}
+        },
+        {
+            "filename": "summary_chdir.c",
+            "description": "Issue #78 step 3 (functional summaries): chdir (POSIX). functional removed (changes the current working directory: observable, not modeled; no program object modified other than errno); preserves-all-memory, const(path), captures(path, none) added. Primary results unchanged; no-capture(path) for parameter path passed to chdir (heap_kept, ret_index) open -> safe. heap_kept valid-mem(p) and path_kept initialized(path[3]) proven after the call; ret_index: index bounds proven (return 0 / -1), string preconditions on parameter path open; null_path: not-null violation",
+            "expected": {"safe": 121, "open": 6, "violation": 1},
+            "expected-spo": {"safe": 2}
+        },
+        {
+            "filename": "summary_localtime.c",
+            "description": "Issue #78 step 3 (functional summaries): localtime (C11 7.27.3.4). functional removed (result in static storage overwritten by later gmtime/localtime/ctime/asctime calls, C11 7.27.3p1; sets the time zone information as tzset); not preserves-all-memory (as getenv); const(timer), captures(timer, none) added. valid-mem after the call safe -> open (heap_kept 2, stale_after_call 1); no-capture of the timer parameters open -> safe (5). hour_index: field postconditions not applied, index bounds open (analyzer issue #94); stale_after_call: six[p->tm_hour] open (correct, *p may be overwritten); timer_kept: initialized(t) kept (const); unchecked: not-null of the result open",
+            "expected": {"safe": 132, "open": 10},
+            "expected-spo": {"safe": 5}
+        },
+        {
+            "filename": "summary_strerror.c",
+            "description": "Issue #78 step 3 (functional summaries): strerror (C11 7.24.6.2). functional removed (result may be overwritten by a subsequent call, C11 7.24.6.2p4; glibc >= 2.32 frees the previous buffer for unknown error numbers); no preserves-all-memory, no const/captures (int parameter). stale_after_call valid-mem(s1) after the second call safe -> open (was an unsound proof); heap_kept valid-mem(p) safe -> open (2, precision); null-terminated and initialized-range of the result open despite post null-terminated(return) (analyzer issue #95); stale_after_call: uint-overflow of strlen(s1) + strlen(s2) open",
+            "expected": {"safe": 81, "open": 10}
+        },
+        {
+            "filename": "summary_setbuf.c",
+            "description": "Summary setbuf (C11 7.21.5.5): the length of deref-write-null(buf) was <ci>512</ci>, read as a name (named constant \"512\", not a number) and not the value of BUFSIZ; now the named constant BUFSIZ (defined by the C library, at least 256, C11 7.21.2p7). The ptr-upper-bound obligations of sb_bufsiz and sb_small stay open until BUFSIZ has a value for the target library; sb_null: no not-null obligation. Other open: initialized(*f) (FILE is opaque) in all three, and no-overlap(buf, f) in sb_bufsiz and sb_small (static array vs parameter FILE *)",
+            "expected": {"safe": 39, "open": 7}
+        },
+        {
+            "filename": "initialized_range_padding.c",
+            "description": "Analyzer issue #88(d) (user decision: option 1): initialized-range requires every byte, including padding bytes, to have been written (padding: unspecified values after a member store, C11 6.2.6.1p6; possibly wobbly, WG14 DR 451). Element-store proofs of the stack-array case only for element types without padding bytes (integer, enum, pointer, float, double). ldbl_elems (long double, x87: 10 of 16 bytes) and struct_elems (struct with 3 padding bytes) open with a padding diagnostic; struct_memset proven (memset writes all 16 bytes); struct_member open (no rule for a struct variable). int_elems proven: element values of an address-taken array are now found (get_vinfo_offset returns the element offset of a memory variable of an array or struct; before: dropped, open); int_read (a[2] read, not stored) and int_after_call (array passed to an external function before the copy) open. Struct and scalar variables (not arrays): a whole-object initialization (memset, ...) covering sizeof(T) proves the range (struct_var_memset, int_var_memset, nopad_memset_store), unless a part of the object has a store fact (assignedAt) and the type may have padding (a member store makes padding unspecified again, C11 6.2.6.1p6): struct_var_memset_store, struct_store_memset (order unknown, conservative) open; the same guard in the array rule makes struct_arr_memset_store open (was proven); struct_var_short (4 of 8 bytes) open",
+            "expected": {"safe": 328, "open": 11}
+        },
+        {
+            "filename": "initialized_range_bytes.c",
+            "description": "Analyzer issue #88(b): the length of initialized-range is a number of bytes (user decision 2026-12-03). Generator: an index-size precondition length (element count) gives initialized-range(dest, len * sizeof(T)) (poll: len (2 * 8)). Checker: a stack array is fully initialized only if the initialization length in bytes covers arraylen * sizeof(elem) bytes; before, it was compared with arraylen, the number of elements, which was unsound for non-char arrays. Now open (were proven): int_partial (memset 10 of 40 bytes of int a[10]), poll_partial (memset 8 of 16 bytes of struct pollfd fds[2]). Proven: int_full (40 bytes), poll_elements (16 bytes). Literal memset lengths: the initialized-range fact is only recorded for a constant integer length (memset(a, 0, sizeof(a)) gives no fact)",
+            "expected": {"safe": 91, "open": 2}
+        },
+        {
+            "filename": "initialized_range_sizeof.c",
+            "description": "Analyzer issue #88(c): the initialized-range fact of a call (memset, memcpy, ...) is recorded for a length argument that is an integer constant expression (constants, sizeof, casts, +, -, *), accepted only if representable in the type of every cast and operation (before: integer constants only). Proven (were open): sizeof_var memset(a, 0, sizeof(a)), sizeof_type memset(a, 0, 10 * sizeof(int)). Open: sizeof_minus (36 of 40 bytes), narrowing (CIL folds (unsigned char) 300 to 44), variable_len (no fact for a variable length; remaining gap). variable_len ptr-upper-bound(&a, n) of memset proven (40 <= 40); it was a false violation before analyzer issue #90 was fixed (size of int a[10] taken as 10 bytes)",
+            "expected": {"safe": 126, "open": 3}
+        },
+        {
+            "filename": "buffer_size_named_array.c",
+            "description": "Analyzer issue #90 (UNSOUND, fixed): the size and offset in bytes of a named array are its element count times the size of its element type, not of the proof obligation type (which differs after a cast). memset_var: int a[10], memset(a, 0, n) with n == 40, ptr-upper-bound (typ void) proven 40 <= 40 (before: size 10 bytes, false violation). Violations: memset_over (44 <= 40), end_ptr (char b[10], ((int *) b) + 3: 12 < 10; before: size 40). Analyzer issue #91 (UNSOUND, fixed): ptr-upper-bound-deref requires the end of the accessed element (offset + sizeof(T)) to be within the buffer; read_oob ((int *) b)[2] reads bytes 8..11 of char b[10]: violation (12 <= 10), was proven safe (8 < 10; before #90 with size 40); end_ptr is a deref PO: 16 <= 10. Open: initialized(*((int *) b + 2))",
+            "expected": {"safe": 47, "open": 1, "violation": 3}
         }
     ]
 }

@@ -99,7 +99,8 @@ property_classes: List[Tuple[str, List[str]]] = [
         "signed-to-unsigned-cast-lb", "signed-to-unsigned-cast-ub",
         "unsigned-to-unsigned-cast"]),
     ("library call requirements", [
-        "no-overlap", "format-string", "format-cast", "var-args",
+        "no-overlap", "format-string", "no-write-conversion", "format-cast",
+        "var-args",
         "value-constraint", "controlled-resource", "output-parameter",
         "buffer"]),
 ]
