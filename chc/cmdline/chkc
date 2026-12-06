@@ -839,6 +839,13 @@ def parse() -> argparse.Namespace:
         action="store_true",
         help="save diagnostics in a separate diagnostics log file")
     cfileanalyze.add_argument(
+        "--no-strict-aliasing",
+        action="store_true",
+        help=("do not rely on the effective-type rule (C11 6.5p7): a write "
+              "through memory may change any location that may alias it, "
+              "regardless of type (for code compiled with "
+              "-fno-strict-aliasing)"))
+    cfileanalyze.add_argument(
         "--analysis-domains",
         default="llrvisp",
         help=("choose analysis domains to be used (l: linear equalities"
@@ -976,6 +983,13 @@ def parse() -> argparse.Namespace:
         "--collect-diagnostics",
         action="store_true",
         help="save diagnostics in a separate diagnostics log file")
+    cfilerun.add_argument(
+        "--no-strict-aliasing",
+        action="store_true",
+        help=("do not rely on the effective-type rule (C11 6.5p7): a write "
+              "through memory may change any location that may alias it, "
+              "regardless of type (for code compiled with "
+              "-fno-strict-aliasing)"))
     cfilerun.add_argument(
         "--analysis-domains",
         default="llrvisp",
@@ -1809,6 +1823,13 @@ def parse() -> argparse.Namespace:
         "--collect-diagnostics",
         action="store_true",
         help="save diagnostics in a separate diagnostics log file")
+    cprojectanalyze.add_argument(
+        "--no-strict-aliasing",
+        action="store_true",
+        help=("do not rely on the effective-type rule (C11 6.5p7): a write "
+              "through memory may change any location that may alias it, "
+              "regardless of type (for code compiled with "
+              "-fno-strict-aliasing)"))
     cprojectanalyze.add_argument(
         "--analysis-domains",
         default="llrvisp",

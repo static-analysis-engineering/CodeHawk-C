@@ -561,6 +561,7 @@ def cproject_analyze_project(args: argparse.Namespace) -> NoReturn:
     analysis: str = args.analysis
     analysisdomains: str = args.analysis_domains
     collectdiagnostics: bool = args.collect_diagnostics
+    strict_aliasing: bool = not args.no_strict_aliasing
     maxprocesses: int = args.maxprocesses
     verbose: bool = args.verbose
     loglevel: str = args.loglevel
@@ -625,6 +626,7 @@ def cproject_analyze_project(args: argparse.Namespace) -> NoReturn:
             capp,
             verbose=verbose,
             collectdiagnostics=collectdiagnostics,
+            strict_aliasing=strict_aliasing,
             wordsize=wordsize,
             keep_system_includes=keep_system_includes)
     except UF.CHCError as e:

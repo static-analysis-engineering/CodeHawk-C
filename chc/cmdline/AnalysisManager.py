@@ -123,7 +123,8 @@ class AnalysisManager:
             keep_system_includes: bool = False,
             verbose: bool = False,
             disable_timing: bool = False,
-            collectdiagnostics: bool = False
+            collectdiagnostics: bool = False,
+            strict_aliasing: bool = True
     ) -> None:
         """Initialize the analyzer location and target file location.
 
@@ -137,6 +138,10 @@ class AnalysisManager:
             unreachability (bool): use unreachability as justification to discharge
                                    (default False)
             thirdpartysummaries (string list): names of function summary jars
+            strict_aliasing (bool): rely on the effective-type rule (C11 6.5p7)
+                                    in deciding which locations a write may
+                                    change (default True); False for code
+                                    compiled with -fno-strict-aliasing
             verbose (bool): display analyzer output (default True)
             nofilter (bool): don't remove functions with absolute filename (default True)
         """
@@ -150,10 +155,26 @@ class AnalysisManager:
         self.verbose = verbose
         self.disable_timing = disable_timing
         self._collectdiagnostics = collectdiagnostics
+        self.strict_aliasing = strict_aliasing
+        self._save_analysis_settings()
         # analyzer failures in parallel runs: (phase, file name); a worker
         # process that fails exits without stopping the analysis, so failures
         # are collected here and reported by the caller
         self._failures: List[Tuple[str, str]] = []
+
+    def _save_analysis_settings(self) -> None:
+        """Record the settings the analysis results depend on."""
+        try:
+            path = UF.get_analysisresults_path(
+                self.capp.targetpath, self.capp.projectname)
+            if os.path.isdir(path):
+                UF.save_analysis_settings(
+                    self.capp.targetpath,
+                    self.capp.projectname,
+                    {"strict-aliasing": self.strict_aliasing})
+        except (OSError, UF.CHCError) as e:
+            chklogger.logger.warning(
+                "Analysis settings not saved: %s", str(e))
 
     @property
     def capp(self) -> "CApplication":
@@ -423,6 +444,8 @@ class AnalysisManager:
         cmd.extend(["-wordsize", str(self.wordsize)])
         if self.unreachability:
             cmd.append("-unreachability")
+        if not self.strict_aliasing:
+            cmd.append("-no-strict-aliasing")
         if self.verbose:
             cmd.append("-verbose")
         if self.disable_timing:
