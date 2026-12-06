@@ -77,6 +77,24 @@ macroconstants = {
 }
 
 
+
+# predicates whose single argument is the index of an s-term
+SINGLE_TERM_XPREDICATES = (
+    XP.XConfined,
+    XP.XConstTerm,
+    XP.XFormattedInput,
+    XP.XFreed,
+    XP.XInputFormatString,
+    XP.XInvalidated,
+    XP.XOutputFormatString,
+    XP.XPreservesMemory,
+    XP.XPreservesNullTermination,
+    XP.XPreservesValidity,
+    XP.XPreservesValue,
+    XP.XRepositioned,
+    XP.XUniquePointer,
+    XP.XValidMem)
+
 class InterfaceDictionary(object):
     """Function interface constructs.
 
@@ -382,6 +400,21 @@ class InterfaceDictionary(object):
         elif p.is_captures:
             p = cast(XP.XCaptures, p)
             args = [self.index_s_term(p.term)]
+
+        # the args of these predicates are indices of s-terms in the
+        # dictionary that p comes from (e.g., the interface dictionary of a
+        # callee in another file, when guarantees are distributed to call
+        # sites): they must be re-indexed in this dictionary
+        elif isinstance(p, SINGLE_TERM_XPREDICATES):
+            args = [self.index_s_term(p.term)]  # type: ignore[attr-defined]
+
+        elif p.is_no_overlap:
+            p = cast(XP.XNoOverlap, p)
+            args = [self.index_s_term(p.term1), self.index_s_term(p.term2)]
+
+        elif p.is_preserves_all_memory_x:
+            p = cast(XP.XPreservesAllMemoryX, p)
+            args = [self.index_s_term(t) for t in p.terms]
 
         else:
             args = p.args
