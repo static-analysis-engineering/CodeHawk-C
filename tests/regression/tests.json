@@ -1,5 +1,5 @@
 {
-    "last-updated": "2026-11-27",
+    "last-updated": "2026-12-05",
     "tests": [
         {
             "filename": "bool_integer_promotion.c",
@@ -90,10 +90,10 @@
         },
         {
             "filename": "struct_heap_invariant.c",
-            "description": "Cross-function heap invariant gap: ivec_set accesses v->data after a bounds check but carries 6 open POs (not-null, valid-mem, in-scope, lower-bound, upper-bound, ptr-upper-bound-deref) because the analyzer has no model for the postcondition of ivec_create (data is non-null and size(data)==size); inspired by bmp_set_pixel in libbmp with 13 open POs on pixels[x][y] for the same root cause",
+            "description": "Cross-function heap invariant gap: ivec_set accesses v->data after a bounds check but carries 6 open POs (not-null, valid-mem, in-scope, lower-bound, upper-bound, ptr-upper-bound-deref) because the analyzer has no model for the postcondition of ivec_create (data is non-null and size(data)==size); inspired by bmp_set_pixel in libbmp with 13 open POs on pixels[x][y] for the same root cause. Since analyzer issue #100 (the fields of a struct pointed to by a parameter have their entry value) the 6 POs are delegated to the api (not-null(v->data), valid-mem(v->data), ...): the gap moves to the callers (safe 74 -> 80, open 18 -> 12)",
             "expected": {
-                "safe": 74,
-                "open": 18
+                "safe": 80,
+                "open": 12
             },
             "goal": "improve"
         },
@@ -205,8 +205,8 @@
             "filename": "signed_shift.c",
             "description": "Issue 29: signed E1 << E2 (C11 6.5.7p4) gets non-negative(E1) and int-overflow(E1, E2, op:shiftlt); 1 << 31, k << 1 with k == 2^30 are int-overflow violations, -1 << 1 and k << 2 with k == -3 are non-negative(E1) violations (non-negative checker now reports a universal violation when the upper bound is negative); bounded operands (k < 1000, uint8_t b < 128 promoted, variable shift amount, 64-bit) are safe; unbounded operands are delegated, and the call deleg(1 << 29) violates the delegated condition (SPO); unsigned << gets no int-overflow PO; (int)p[0] << 8 for uint8_t *p without invariant is safe by the range of uint8_t (open: initialized(p[0]), initialized(p[1]))",
             "expected": {
-                "safe": 116,
-                "open": 4,
+                "safe": 117,
+                "open": 3,
                 "violation": 4
             }
         },
@@ -375,10 +375,10 @@
         },
         {
             "filename": "call_frame_abstraction.c",
-            "description": "Issue 45: a call without library summary may change memory it does not receive as an argument: external memory (through pointer parameters, return values, pointers stored in memory) and locals whose address escaped (syntactic flow-insensitive escape analysis), also through pointers stored in an argument (depth 2: readv, struct field). The 14 index POs of ext_param, ext_param_defined, ext_return, escaped_call, escaped_defined, depth2_library, depth2_struct were proven safe with stale values and are open now; local_kept, local_library_arg (address only passed to memset) and ext_param_library (memset has a summary) stay safe. The violation is stack-address-escape (gx = &x) in escaped_defined",
+            "description": "Issue 45: a call without library summary may change memory it does not receive as an argument: external memory (through pointer parameters, return values, pointers stored in memory) and locals whose address escaped (syntactic flow-insensitive escape analysis), also through pointers stored in an argument (depth 2: readv, struct field). The 14 index POs of ext_param, ext_param_defined, ext_return, escaped_call, escaped_defined, depth2_library, depth2_struct were proven safe with stale values and are open now; local_kept, local_library_arg (address only passed to memset) and ext_param_library_local (memset has a summary and writes a non-escaping local) stay safe. ext_param_library is open since analyzer issue #99: memset writes characters through the external pointer b, which may point into *s (C11 6.5p7), so s->n is abstracted (was safe, unsound). The violation is stack-address-escape (gx = &x) in escaped_defined",
             "expected": {
-                "safe": 180,
-                "open": 43,
+                "safe": 221,
+                "open": 48,
                 "violation": 1
             }
         },
@@ -591,10 +591,10 @@
         },
         {
             "filename": "interface_preconditions.c",
-            "description": "Verification pass, interface preconditions: an exported function (chkc_exported) can delegate only its declared preconditions; other conditions stay open as missing preconditions (remedy missing-precondition: sum needs not-null(q), initialized(p->x), initialized(q->x)); a proof obligation discharged by a declared precondition is trust-interface; calls to the exported function in its own file check the declared precondition by primary proof obligations (proven for &g, violation for a null pointer) and get no call-site supporting proof obligations",
+            "description": "Verification pass, interface preconditions: an exported function (chkc_exported) can delegate only its declared preconditions; other conditions stay open as missing preconditions (remedy missing-precondition: sum needs not-null(q), initialized(p->x), initialized(q->x)); a proof obligation discharged by a declared precondition is trust-interface; calls to the exported function in its own file check the declared precondition by primary proof obligations (proven for &g, violation for a null pointer) and get no call-site supporting proof obligations. valid-mem(p) after the call get_x(q) is proven: get_x is write-free, its inferred side effect functional (modifies nothing) implies that it frees nothing (safe 39 -> 40, consolidated proven 36 -> 37: the inferred functional is established by the code of get_x, so the proof obligation is proven, not trust-user). With the postcondition return == (*arg1).x of get_x (write-free) distributed to the call, int-overflow/int-underflow of p->x + get_x(q) are conditions on the parameters of sum: missing preconditions (3 -> 5; before unclassified)",
             "expected": {
-                "safe": 39,
-                "open": 4,
+                "safe": 40,
+                "open": 3,
                 "violation": 1
             },
             "expected-spo": {
@@ -602,14 +602,14 @@
                 "safe": 1
             },
             "expected-verification": {
-                "missing-precondition": 3,
+                "missing-precondition": 5,
                 "exported-functions": 1
             },
             "expected-consolidated": {
-                "proven": 36,
+                "proven": 37,
                 "trust-interface": 1,
                 "dep-open": 2,
-                "open": 4,
+                "open": 3,
                 "finding": 1
             }
         },
@@ -813,9 +813,9 @@
         },
         {
             "filename": "addrtaken_stale_facts.c",
-            "description": "Issues #81, #82, #83, analyzer issues: the memory variable of an address-taken formal or global is initialized at function entry and the stale facts of its plain variable are not used (reads of an address-taken formal keep the relation to the parameter; reassigned ones are never discharged from the entry value); a use after free is dep-fail through the distinct-region check; an assignment of a stack address to a formal is not a stack-address escape (only the two stores into the global are violations)",
+            "description": "Issues #81, #82, #83, analyzer issues: the memory variable of an address-taken formal or global is initialized at function entry and the stale facts of its plain variable are not used (reads of an address-taken formal keep the relation to the parameter; reassigned ones are never discharged from the entry value); a use after free is dep-fail through the distinct-region check; an assignment of a stack address to a formal is not a stack-address escape (only the two stores into the global are violations). formal_freed_noaddr (2026-12-05): the use after free p->a (p = h; free(h)) is now also found by the distinct-region check (supporting violations 6 -> 7): the assignment h = malloc(..) no longer abstracts all memory variables",
             "expected": {"safe": 163, "open": 15, "violation": 2},
-            "expected-spo": {"violation": 6},
+            "expected-spo": {"violation": 7},
             "expected-consolidated": {"dep-fail": 2}
         },
         {
@@ -893,12 +893,12 @@
         {
             "filename": "summary_recvfrom.c",
             "description": "Summary recvfrom (POSIX): precondition on address changed from deref-write (implies not-null) to deref-write-null, because address may be a null pointer (POSIX recvfrom). recv_noaddr (NULL/NULL idiom): not-null(address) no longer generated (was a violation); recv_addr: the safe not-null(&a) no longer generated. Open: recv_zero initialized(buf[0]) after a return of 0 (correct; analyzer issue #89(c), fixed: the post initialized(*buffer), false for a return of 0, is replaced by initialized-range(buffer, return) as for read and pread; not applied: success outcome only). Analyzer issue #88 (fixed): a byte-size length gives ptr-upper-bound with type char (bytes) instead of the target type of the argument (struct sockaddr); recv_addr (16 bytes) and recv_addr6 (struct sockaddr_in6, 28 bytes, not a multiple of 16) address bounds proven (before: byte count used as element count, violation in recv_addr). Analyzer issue #89(a), (b), (d) (fixed): new conditional predicate XConditional (xml implies; guard not-null or null of an argument, evaluated syntactically at the call): the address precondition and a new precondition deref-read(address_len, 1) apply only if address is not null (no obligations for NULL: recv_noaddr, recv_zero lose ptr-upper-bound(NULL, *(socklen_t *) 0) and its supporting checks); the post initialized(*address_len) applies only if address is not null (recv_addr initialized(len) proven by it; recv_noaddr_len: open). New: recv_uninit_len (initialized(*&len) and the dependent address bound open), recv_noaddr_len (initialized(len) open), recv_params (unknown guard: obligations generated, initialized(*addrlen) and the address bound open, not-null(addrlen) delegated; no-capture of addr and addrlen open, not counted)",
-            "expected": {"safe": 160, "open": 6}
+            "expected": {"safe": 162, "open": 4}
         },
         {
             "filename": "summary_accept.c",
             "description": "Summary accept (POSIX), conditional predicates (implies, analyzer issue #89; guard not-null(address), syntactic): deref-write-null(address, byte-size(*address_len)) (the length was byte-size(address_len), the pointer), deref-read(address_len, 1) (was deref-read-null(address_len) unconditionally), new post initialized(*address_len). accept_noaddr (NULL/NULL): no obligations on address and address_len; accept_addr: address bound 16 <= 16 proven, initialized(len) after the call proven by the guarded post; accept_over: address bound violation (20 > 16); accept_uninit_len: initialized(*&len) and the dependent bound open; accept_params: unknown guard, obligations generated (initialized(*addrlen), address bound open; not-null(addrlen) delegated), no-overlap(addr, addrlen) open; no-capture of addr and addrlen open (not counted)",
-            "expected": {"safe": 89, "open": 5, "violation": 1}
+            "expected": {"safe": 91, "open": 3, "violation": 1}
         },
         {
             "filename": "summary_getsockname.c",
@@ -929,9 +929,9 @@
         },
         {
             "filename": "summary_localtime.c",
-            "description": "Issue #78 step 3 (functional summaries): localtime (C11 7.27.3.4). functional removed (result in static storage overwritten by later gmtime/localtime/ctime/asctime calls, C11 7.27.3p1; sets the time zone information as tzset); not preserves-all-memory (as getenv); const(timer), captures(timer, none) added. valid-mem after the call safe -> open (heap_kept 2, stale_after_call 1); no-capture of the timer parameters open -> safe (5). hour_index: field postconditions not applied, index bounds open (analyzer issue #94); stale_after_call: six[p->tm_hour] open (correct, *p may be overwritten); timer_kept: initialized(t) kept (const); unchecked: not-null of the result open",
-            "expected": {"safe": 132, "open": 10},
-            "expected-spo": {"safe": 5}
+            "description": "Issue #78 step 3 (functional summaries): localtime (C11 7.27.3.4). functional removed (result in static storage overwritten by later gmtime/localtime/ctime/asctime calls, C11 7.27.3p1; sets the time zone information as tzset); not preserves-all-memory (as getenv); const(timer), captures(timer, none) added. valid-mem after the call safe -> open (heap_kept 2, stale_after_call 1); no-capture of the timer parameters open -> safe (5). hour_index: field postconditions not applied, index bounds open (analyzer issue #94); stale_after_call: six[p->tm_hour] open (correct, *p may be overwritten); timer_kept: initialized(t) kept (const); unchecked: not-null of the result open. stale_after_void_call (2026-12-05): the result of the second call discarded: six[p->tm_hour] open (was safe, unsound: memory based on a summarized library result was abstracted only when a call result was assigned to a pointer variable; now at every non-functional summarized library call, unless the function returns new memory)",
+            "expected": {"safe": 165, "open": 13},
+            "expected-spo": {"safe": 7}
         },
         {
             "filename": "summary_strerror.c",
@@ -966,7 +966,7 @@
         {
             "filename": "notnull_guarded_param.c",
             "description": "Analyzer issue #96: a null check on a pointer parameter (p != NULL, p == NULL, !p, and p as a condition: truthy_guard, cFS OSAL OS_CreateSocketName, where translate_condition did not match an uncast pointer lval) removes the null symbol from its region set (sym_pointersets); a region set without null symbol proves not-null (before: CBaseVar regions counted as possibly null, so the dereference was delegated as not-null(p) and callers passing NULL got false violations; cFS OSAL OS_ObjectIdFinalizeNew, OS_GenericBinSemTake_Impl). finalize, take, not_guard: no not-null api assumption; caller passes NULL without proof obligation; unguarded is delegated; malloc result safe after a check, open without (the region of a new-memory return carries a null branch unless the summary states not-null(return))",
-            "expected": {"safe": 107, "open": 8},
+            "expected": {"safe": 110, "open": 5},
             "expected-api-assumptions": {
                 "finalize": [],
                 "take": ["initialized((timeout)[0])"],
@@ -989,6 +989,73 @@
                 "lookup_default": ["not-null(name)"],
                 "lookup": ["not-null(name)"],
                 "lookup_opened": ["not-null(lib)", "not-null(name)"]
+            }
+        },
+        {
+            "filename": "accessor_field_postcondition.c",
+            "description": "Field accessor postconditions (cFS OSAL cluster A: OS_OBJECT_TABLE_GET(tbl, tok) = &tbl[OS_ObjectIndexFromToken(&tok)]). A write-free function that is not exported (syntactic: assignments only to locals whose address is not taken, no calls) gets the side-effect guarantee functional and the postconditions return == (*arg n).f / return == g found in its invariants; callers receive them (post-assumes rebuilt every round, side-assumes) and do not abstract the objects addressed by the arguments. use_local, use_lookup: index safe (token.obj_idx == 3, resp. < 16 after a guard, kept across the accessor call); use_param: delegated as index-upper-bound((*t).obj_idx, 16); use_aliased: open (read_then_write writes through q, which may alias p: no postcondition, analyzer issue #99); use_limit: open (get_limit has no proof obligations, so it is not analyzed: functional is recorded, the postcondition return == limit is not). Fields of a struct pointed to by a parameter have their entry value (analyzer issue #100). Preserved values (2026-12-05): a function that is not write-free (and not exported) gets preserves-value((*arg n).f) for each field addressed by a pointer parameter that has its entry value at every return statement (invariants, sound since #99), and the postcondition return == (*arg n).f under the same condition; callers save the value before the call and restore it after the abstractions. use_index_and_lock, use_set_lock (void setter): safe; use_set_some (writes obj_idx on one path), use_set_via (writes through an osal_index_t pointer that may point to obj_idx): open",
+            "expected": {
+                "safe": 187,
+                "open": 8
+            },
+            "expected-po-status": {
+                "use_index_and_lock:index-upper-bound(tmp,bound:16)": "safe",
+                "use_set_lock:index-upper-bound(token.obj_idx,bound:16)": "safe",
+                "use_set_some:index-upper-bound(token.obj_idx,bound:16)": "open",
+                "use_set_via:index-upper-bound(token.obj_idx,bound:16)": "open",
+                "use_aliased:index-upper-bound(i,bound:16)": "open"
+            },
+            "expected-api-assumptions": {
+                "use_local": [],
+                "use_param": [
+                    "index-upper-bound((*t).obj_idx,bound:16)",
+                    "initialized((*t).obj_idx)",
+                    "not-null(t)"
+                ],
+                "use_lookup": [],
+                "use_aliased": [],
+                "index_from_token": [
+                    "initialized((*token).obj_idx)",
+                    "not-null(token)"
+                ]
+            }
+        },
+        {
+            "filename": "memory_aliasing.c",
+            "description": "Writes through memory change the locations that may alias the written one (analyzer issue #99): the same object at an overlapping offset (union members); a different object if one of them is reached through an external pointer (parameter, loaded pointer, call result) and the other through another external pointer, is a global whose address may be taken (not static, or address taken), or an escaped local; and, with strict aliasing (default), the types may alias under C11 6.5p7 (compatible ignoring signedness, or a character type). Each function indexes tbl with a value that was 3 before the write: safe only if the write cannot change it (float or pointer write vs int object, static global whose address is not taken, non-escaped local, distinct struct members); open otherwise, including a memcpy through a pointer that may alias, and a memset through a float pointer (the callee writes characters, which may change an object of any type).",
+            "expected": {
+                "safe": 270,
+                "open": 22
+            },
+            "expected-po-status": {
+                "two:index-upper-bound((*p).b,bound:4)": "open",
+                "intptr:index-upper-bound((*p).b,bound:4)": "open",
+                "uintptr:index-upper-bound((*p).b,bound:4)": "open",
+                "fltptr:index-upper-bound((*p).b,bound:4)": "safe",
+                "chrptr:index-upper-bound((*p).b,bound:4)": "open",
+                "ptrptr:index-upper-bound((*p).v,bound:4)": "safe",
+                "glob:index-upper-bound((*p).b,bound:4)": "open",
+                "glob2:index-upper-bound(g,bound:4)": "open",
+                "sglob:index-upper-bound(sg,bound:4)": "safe",
+                "sglob2:index-upper-bound(sg_addr,bound:4)": "open",
+                "loc:index-upper-bound(x,bound:4)": "safe",
+                "un:index-upper-bound((*p).i,bound:4)": "open",
+                "st:index-upper-bound((*p).b,bound:4)": "safe",
+                "libflt:index-upper-bound((*p).b,bound:4)": "open",
+                "lib:index-upper-bound((*p).b,bound:4)": "open"
+            }
+        },
+        {
+            "filename": "pointer_return_abstraction.c",
+            "description": "A call result assigned to a local pointer variable: memory variables are based on fixed values (initial values, function return values), not on pointer variables, so only the memory based on the value returned by this call is abstracted (in a loop it also denotes the value returned in an earlier iteration); before, all memory variables were abstracted. across_library: t->idx < 4 kept across opendir (safe; cFS OSAL OS_DirOpen_Impl); loop_return: q->n checked only in the first iteration, index bounds open.",
+            "expected": {
+                "safe": 58,
+                "open": 15
+            },
+            "expected-po-status": {
+                "across_library:index-upper-bound((*t).idx,bound:4)": "safe",
+                "loop_return:index-upper-bound((*q).n,bound:10)": "open",
+                "loop_return:index-lower-bound((*q).n)": "open"
             }
         }
     ]
