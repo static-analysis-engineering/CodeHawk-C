@@ -77,7 +77,6 @@ macroconstants = {
 }
 
 
-
 # predicates whose single argument is the index of an s-term
 SINGLE_TERM_XPREDICATES = (
     XP.XConfined,
@@ -94,6 +93,7 @@ SINGLE_TERM_XPREDICATES = (
     XP.XRepositioned,
     XP.XUniquePointer,
     XP.XValidMem)
+
 
 class InterfaceDictionary(object):
     """Function interface constructs.
