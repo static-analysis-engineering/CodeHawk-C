@@ -6,7 +6,7 @@
 #
 # Copyright (c) 2017-2020 Kestrel Technology LLC
 # Copyright (c) 2020-2022 Henny B. Sipma
-# Copyright (c) 2023-2024 Aarno Labs LLC
+# Copyright (c) 2023-2026 Aarno Labs LLC
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -1028,7 +1028,7 @@ class XPreservesAllMemoryX(XPredicate):
 
     @property
     def terms(self) -> List["STerm"]:
-        return [self.get_iterm(i) for i in self.args]
+        return [self.get_iterm(i) for i in range(len(self.args))]
 
     def __str__(self) -> str:
         return (

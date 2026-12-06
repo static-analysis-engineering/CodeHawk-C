@@ -49,6 +49,7 @@ import chc.util.fileutil as UF
 from chc.util.loggingutil import chklogger
 
 if TYPE_CHECKING:
+    from chc.api.XPredicate import XPredicate
     from chc.app.CContext import ProgramContext, CfgContext
     from chc.app.CContextDictionary import CContextDictionary
     from chc.app.CExp import CExp
@@ -498,20 +499,64 @@ class CFunctionCallsiteSPOs:
                         str(e))
 
     def distribute_post_guarantees(self) -> None:
-        # TBD
-        pass
+        """Set the post-assumptions of this call site to the postconditions
+        of the callee: those of its contract and the postcondition
+        guarantees inferred by the analyzer (e.g., return == arg, return
+        ranges, return == (*arg).f).
+
+        The list is rebuilt (every round), so that a guarantee that is no
+        longer inferred for the callee is not assumed at the call site.
+        The inferred guarantees hold for the implementation of the callee
+        under its api assumptions, which are the supporting proof
+        obligations of this call site.
+        """
+
+        if self.header.startswith("lib:"):
+            return
+        if not self.has_callee():
+            return
+        filevar = FileVarReference(self.cfile.index, self.callee.vid)
+        calleefun = self.cfile.capp.resolve_vid_function(filevar)
+        if calleefun is None:
+            return
+        posts: List["XPredicate"] = []
+        if calleefun.cfile.has_function_contract(calleefun.name):
+            fcontract = calleefun.cfile.get_function_contract(calleefun.name)
+            if fcontract is not None:
+                posts.extend(fcontract.postconditions.values())
+        try:
+            posts.extend(calleefun.api.postcondition_guarantees.values())
+        except UF.CHCError as e:
+            chklogger.logger.info(
+                "No postcondition guarantees distributed from %s: %s",
+                calleefun.name, str(e))
+        newassumes: List[int] = []
+        for p in posts:
+            iipc = self.cfile.interfacedictionary.index_xpredicate(p)
+            if iipc not in newassumes:
+                newassumes.append(iipc)
+        if sorted(newassumes) != sorted(self.postassumes):
+            chklogger.logger.info(
+                "Distribute postconditions of %s to call site in %s: %s",
+                calleefun.name,
+                self.cfun.name,
+                ", ".join(str(p) for p in posts))
+        self.postassumes[:] = newassumes
 
     def distribute_sideeffect_guarantees(self) -> None:
         """Add the side-effect guarantees of the callee to the side-effect
         assumptions of this call site.
 
-        Currently the only side-effect guarantees are the inferred
-        captures(i, C) (XCaptures), recorded by the analyzer for a function
-        that is not exported, from its capture proof obligations, when they
-        are all safe (none) or only return sinks are open (ret); the callers'
-        proof obligations that use them depend on them. Captures are a side
-        effect (a property of the execution), not a postcondition on the state
-        after the call.
+        The side-effect guarantees, recorded by the analyzer for a function
+        that is not exported, are the inferred captures(i, C) (XCaptures),
+        from its capture proof obligations, when they are all safe (none) or
+        only return sinks are open (ret), the callers' proof obligations that
+        use them depend on them; and functional (XFunctional, modifies
+        nothing) for a write-free function (a syntactic check, which does not
+        change over the rounds); and preserves-value of a location addressed
+        by an argument, inferred from the invariants at all return statements
+        of the callee. Captures are a side effect (a property of the
+        execution), not a postcondition on the state after the call.
         """
 
         if self.header.startswith("lib:"):
@@ -529,7 +574,7 @@ class CFunctionCallsiteSPOs:
                 "No guarantees distributed from %s: %s", calleefun.name, str(e))
             return
         for g in guarantees:
-            if g.is_captures:
+            if g.is_captures or g.is_functional or g.is_preserves_value:
                 iipc = self.cfile.interfacedictionary.index_xpredicate(g)
                 if iipc not in self.sideassumes:
                     chklogger.logger.info(

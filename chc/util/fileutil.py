@@ -692,6 +692,31 @@ def load_target_platform(
     return d
 
 
+def get_analysis_settings_filename(targetpath: str, projectname: str) -> str:
+    path = get_analysisresults_path(targetpath, projectname)
+    return os.path.join(path, "analysis_settings.json")
+
+
+def save_analysis_settings(
+        targetpath: str, projectname: str, settings: Dict[str, Any]) -> None:
+    """Record the analyzer settings that the results depend on (e.g.,
+    strict aliasing), so that reports can state the assumptions made."""
+    filename = get_analysis_settings_filename(targetpath, projectname)
+    with open(filename, "w") as fp:
+        json.dump(settings, fp, indent=2)
+
+
+def load_analysis_settings(
+        targetpath: str, projectname: str) -> Optional[Dict[str, Any]]:
+    """Return the recorded analyzer settings, or None for results produced
+    before settings were recorded."""
+    filename = get_analysis_settings_filename(targetpath, projectname)
+    if not os.path.isfile(filename):
+        return None
+    with open(filename, "r") as fp:
+        return json.load(fp)
+
+
 def get_functionindex_filename(targetpath: str, projectname: str) -> str:
     path = get_analysisresults_path(targetpath, projectname)
     return os.path.join(path, "functionindex.json")

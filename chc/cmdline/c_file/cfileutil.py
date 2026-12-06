@@ -513,6 +513,7 @@ def cfile_analyze_file(args: argparse.Namespace) -> NoReturn:
     verbose: bool = args.verbose
     analysisdomains: str = args.analysis_domains
     collectdiagnostics: bool = args.collect_diagnostics
+    strict_aliasing: bool = not args.no_strict_aliasing
     loglevel: str = args.loglevel
     logfilename: Optional[str] = args.logfilename
     logfilemode: str = args.logfilemode
@@ -579,6 +580,7 @@ def cfile_analyze_file(args: argparse.Namespace) -> NoReturn:
             capp,
             verbose=verbose,
             collectdiagnostics=collectdiagnostics,
+            strict_aliasing=strict_aliasing,
             wordsize=wordsize,
             keep_system_includes=keep_system_includes)
     except UF.CHCError as e:
@@ -719,6 +721,7 @@ def cfile_run_file(args: argparse.Namespace) -> NoReturn:
     analysis: str = args.analysis
     analysisdomains: str = args.analysis_domains
     collectdiagnostics: bool = args.collect_diagnostics
+    strict_aliasing: bool = not args.no_strict_aliasing
     tgtplatform: Optional[str] = args.tgtplatform
     cshowcode: bool = args.showcode
     copen: bool = args.open
@@ -838,6 +841,7 @@ def cfile_run_file(args: argparse.Namespace) -> NoReturn:
         capp,
         verbose=verbose,
         collectdiagnostics=collectdiagnostics,
+        strict_aliasing=strict_aliasing,
         keep_system_includes=keep_system_includes)
 
     am.create_file_primary_proofobligations(cfilename, po_cmd=po_cmd)

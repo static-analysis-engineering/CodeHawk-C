@@ -66,3 +66,15 @@ time_t timer_kept(void) {
 int unchecked(const time_t *t) {
   return localtime(t)->tm_hour;
 }
+
+/* the same with the result of the second call discarded: *p may still be
+   overwritten (before: safe, unsound; the memory based on the result of a
+   summarized library call was abstracted only when a call result was
+   assigned to a pointer variable) */
+int stale_after_void_call(const time_t *t1, const time_t *t2) {
+  struct tm *p = localtime(t1);
+  if (p == NULL) return 0;
+  p->tm_hour = 2;
+  (void) localtime(t2);
+  return six[p->tm_hour];
+}

@@ -111,6 +111,7 @@ from typing import (
     cast, Dict, FrozenSet, List, Optional, Set, Tuple, TYPE_CHECKING)
 
 from chc.app.IndexManager import FileVarReference
+import chc.util.fileutil as UF
 
 if TYPE_CHECKING:
     from chc.app.CApplication import CApplication
@@ -355,11 +356,55 @@ class ConsolidatedStatus:
             result.append(po)
         return result
 
+    def _is_inferred_functional(
+            self, cfile: "CFile", calleevid: int, xpred: "XPredicate"
+    ) -> bool:
+        """True if the predicate is functional (modifies nothing), or
+        preserves-all-memory (frees nothing), which it implies and which the
+        validity checker records for it, and the callee is an application
+        function for which the analyzer inferred functional: a syntactic
+        check of its code (write-free), which needs no supporting proof
+        obligations.
+
+        Also true for preserves-value of a location addressed by an argument
+        that the analyzer inferred for the callee (from its invariants at all
+        return statements; they hold under the callee's api assumptions,
+        which are checked at the call site as supporting proof
+        obligations)."""
+        if xpred.is_preserves_value:
+            if not self._is_application_function(cfile, calleevid):
+                return False
+            calleefun = self.capp.resolve_vid_function(
+                FileVarReference(cfile.index, calleevid))
+            if calleefun is None:
+                return False
+            try:
+                guarantees = calleefun.api.sideeffect_guarantees.values()
+            except UF.CHCError:
+                return False
+            return any(str(g) == str(xpred) for g in guarantees)
+        if not (xpred.is_functional or xpred.is_preserves_all_memory):
+            return False
+        if not self._is_application_function(cfile, calleevid):
+            return False
+        calleefun = self.capp.resolve_vid_function(
+            FileVarReference(cfile.index, calleevid))
+        if calleefun is None:
+            return False
+        try:
+            guarantees = calleefun.api.sideeffect_guarantees.values()
+        except UF.CHCError:
+            return False
+        return any(g.is_functional for g in guarantees)
+
     def _assumption_reasons(
             self, cfile: "CFile", calleevid: int, xpred: "XPredicate",
             fixed: Set[str], support: List["CFunctionPO"]) -> None:
         """Add the reasons (or supporting proof obligations) for a
         postcondition or frame assumption on a callee."""
+        if self._is_inferred_functional(cfile, calleevid, xpred):
+            # established by the code of the callee (write-free)
+            return
         capsupport = self._captures_support(cfile, calleevid, xpred)
         if capsupport is not None:
             # captures of an application function: established by its own

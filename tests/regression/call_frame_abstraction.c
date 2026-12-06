@@ -12,7 +12,10 @@
    Not affected (still safe): locals whose address does not escape (only
    dereferenced directly, or passed to a library function with a summary such
    as memset, which is trusted not to keep the pointer), and external memory
-   across a call to a library function with a summary.
+   across a call to a library function with a summary that writes only memory
+   that cannot alias it (ext_param_library_local). A summarized library
+   function that writes through an external pointer may change other
+   external memory (ext_param_library: open, analyzer issue #99).
  */
 #include <string.h>
 #include <sys/uio.h>
@@ -116,8 +119,21 @@ int local_library_arg(void) {
   return a[0];
 }
 
-/* external memory across a summarized library call: safe */
+/* external memory across a summarized library call that writes through
+   another external pointer: open (b may point into *s; memset writes
+   characters, which may change an object of any type, C11 6.5p7) */
 int ext_param_library(struct S *s, char *b) {
   if (s->n >= 0 && s->n < 10) { memset(b, 0, 4); return s->buf[s->n]; }
+  return 0;
+}
+
+/* external memory across a summarized library call that writes a local
+   array whose address does not escape: safe */
+int ext_param_library_local(struct S *s) {
+  char b[4];
+  if (s->n >= 0 && s->n < 10) {
+    memset(b, 0, 4);
+    return s->buf[s->n] + b[0];
+  }
   return 0;
 }

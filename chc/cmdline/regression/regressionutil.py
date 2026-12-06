@@ -402,6 +402,26 @@ def check_expectations(
                     + str(fnapis.get(f)))
                 break
 
+    # optional: status of individual primary proof obligations, as
+    # {"function:predicate": status} (the printed form of the predicate;
+    # status as reported, e.g., safe, open, violation); every primary proof
+    # obligation of the function with that predicate must have that status
+    expectedpostatus = testspec.get("expected-po-status", {})
+    if resultmsg.startswith("Passed") and len(expectedpostatus) > 0:
+        postatus: Dict[str, List[str]] = {}
+        for fn in fns:
+            for ppo in fn.get_ppos():
+                key = fn.name + ":" + str(ppo.predicate)
+                postatus.setdefault(key, []).append(ppo.status)
+        for (k, st) in expectedpostatus.items():
+            found = postatus.get(k, [])
+            if len(found) == 0 or any(x != st for x in found):
+                resultmsg = "Failed: status of " + k + " differs"
+                print_error(
+                    cfilename + ": status of " + k + ": expected " + st
+                    + ", but found " + str(found))
+                break
+
     # optional (analysis outputparameters): status of the candidate output
     # parameters, as {"function:parameter": status}, with status one of
     # unknown, viable, rejected, written, unaltered

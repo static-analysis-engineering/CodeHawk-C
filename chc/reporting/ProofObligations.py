@@ -30,7 +30,8 @@
 import time
 
 from typing import (
-    Any, Callable, cast, Dict, List, Sequence, Set, Tuple, TYPE_CHECKING)
+    Any, Callable, cast, Dict, List, Optional, Sequence, Set, Tuple,
+    TYPE_CHECKING)
 
 import chc.util.fileutil as UF
 
@@ -1275,6 +1276,23 @@ def project_proofobligation_stats_tostring(
     return "\n".join(lines)
 
 
+def analysis_settings_tostring(settings: Optional[Dict[str, Any]]) -> str:
+    """Return the analysis assumptions that follow from the analyzer settings
+    (empty for results produced before settings were recorded)."""
+    if settings is None or "strict-aliasing" not in settings:
+        return ""
+    if settings["strict-aliasing"]:
+        return (
+            "\n\nAnalysis assumption (not checked): strict aliasing -- objects"
+            + " are accessed only through lvalues permitted by the effective-type"
+            + " rule (C11 6.5p7); a write is assumed not to change locations of"
+            + " an incompatible type. Analyze with --no-strict-aliasing for"
+            + " code compiled with -fno-strict-aliasing.")
+    return (
+        "\n\nAnalysis setting: no strict aliasing -- a write may change any"
+        + " location that may alias it, regardless of type.")
+
+
 def project_proofobligation_stats_to_dict(
         capp: "CApplication",
         filefilter: Callable[[str], bool] = lambda f: True,
@@ -1310,6 +1328,8 @@ def project_proofobligation_stats_to_dict(
     result["unreachable"] = unreachable_locations(
         ppos, spos, filefilter=filefilter)
     result["analysislevel"] = level
+    result["analysissettings"] = UF.load_analysis_settings(
+        capp.targetpath, capp.projectname)
     result["outoflevel"] = out_of_level_counts(
         allppos, allspos, level, filefilter=filefilter)
     cons = ConsolidatedStatus(capp, closedprogram, entrypoints)
@@ -1355,6 +1375,9 @@ def project_proofobligation_stats_dict_to_string(
                 stats_dict.get("unreachable", []),  # type: ignore
                 sum(r["open"] for r in pporesults.values()),
                 sum(r["open"] for r in sporesults.values()))))
+
+        lines.extend(_nonempty(
+            analysis_settings_tostring(stats_dict.get("analysissettings"))))
 
     else:
         lines.append("Zero primary proof obligations")
@@ -1414,6 +1437,11 @@ def file_proofobligation_stats_tostring(
             unreachable_locations(ppos, spos),
             sum(r["open"] for r in pporesults.values()),
             sum(r["open"] for r in sporesults.values()))))
+
+    lines.extend(_nonempty(
+        analysis_settings_tostring(
+            UF.load_analysis_settings(
+                cfile.capp.targetpath, cfile.capp.projectname))))
 
     return "\n".join(lines)
 
