@@ -271,6 +271,9 @@ class InterfaceDictionary(object):
                 self.index_s_term(t_min.term1),
                 self.index_s_term(t_min.term2),
             ]
+        elif t.is_call_value:
+            t_call = cast(ST.STCallValue, t)
+            args = [self.index_s_term(a) for a in t_call.terms]
         else:
             args = t.args
 
@@ -415,6 +418,14 @@ class InterfaceDictionary(object):
         elif p.is_preserves_all_memory_x:
             p = cast(XP.XPreservesAllMemoryX, p)
             args = [self.index_s_term(t) for t in p.terms]
+
+        elif p.is_conditional:
+            # guard and predicate are indices of predicates of the
+            # dictionary of p (possibly another file's)
+            pc = cast(XP.XConditional, p)
+            args = [
+                self.index_xpredicate(pc.guard),
+                self.index_xpredicate(pc.predicate)]
 
         else:
             args = p.args
