@@ -475,16 +475,16 @@ def check_expectations(
     # return-site proof obligations that check contract postconditions)
     expectedspo = testspec.get("expected-spo", {})
     if resultmsg.startswith("Passed") and len(expectedspo) > 0:
-        spostatus: Dict[str, int] = {}
+        spostatus2: Dict[str, int] = {}
         for fn in fns:
             for spo in fn.get_spos():
-                spostatus.setdefault(spo.status, 0)
-                spostatus[spo.status] += 1
+                spostatus2.setdefault(spo.status, 0)
+                spostatus2[spo.status] += 1
         for (s, c) in expectedspo.items():
-            if spostatus.get(s, 0) != c:
+            if spostatus2.get(s, 0) != c:
                 resultmsg = (
                     "Failed: Expected spo " + s + ":" + str(c)
-                    + ", but found " + s + ":" + str(spostatus.get(s, 0)))
+                    + ", but found " + s + ":" + str(spostatus2.get(s, 0)))
                 break
 
     # optional (analyzer issue #79): the no-capture proof obligations per

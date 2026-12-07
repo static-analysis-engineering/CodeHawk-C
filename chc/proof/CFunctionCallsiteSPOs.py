@@ -31,7 +31,7 @@
 import re
 import xml.etree.ElementTree as ET
 
-from typing import Callable, Dict, List, Optional, TYPE_CHECKING
+from typing import Callable, cast, Dict, List, Optional, TYPE_CHECKING
 
 import chc.util.xmlutil as UX
 
@@ -50,7 +50,9 @@ import chc.util.fileutil as UF
 from chc.util.loggingutil import chklogger
 
 if TYPE_CHECKING:
-    from chc.api.XPredicate import XPredicate
+    from chc.api.ApiParameter import APFormal
+    from chc.api.STerm import STArgValue, STNumConstant
+    from chc.api.XPredicate import XPredicate, XConditional, XRelationalExpr
     from chc.app.CContext import ProgramContext, CfgContext
     from chc.app.CContextDictionary import CContextDictionary
     from chc.app.CExp import CExp
@@ -604,21 +606,30 @@ class CFunctionCallsiteSPOs:
             for g in guarantees:
                 if not g.is_conditional:
                     continue
+                g = cast("XConditional", g)
                 guard = g.guard
                 pred = g.predicate
                 if not (guard.is_relational_expr and pred.is_relational_expr):
                     continue
+                guard = cast("XRelationalExpr", guard)
+                pred = cast("XRelationalExpr", pred)
                 if guard.op != "eq" or pred.op != "eq":
                     continue
                 if not (guard.term1.is_arg_value
-                        and guard.term1.parameter.is_formal
-                        and guard.term1.parameter.parameter_index == 1
                         and guard.term2.is_num_constant
                         and pred.term1.is_return_value
                         and pred.term2.is_num_constant):
                     continue
-                c = guard.term2.constantvalue
-                v = pred.term2.constantvalue
+                guard_term1 = cast("STArgValue", guard.term1)
+                guard_term2 = cast("STNumConstant", guard.term2)
+                pred_term2 = cast("STNumConstant", pred.term2)
+                if not guard_term1.parameter.is_formal:
+                    continue
+                guard_term1_param = cast("APFormal", guard_term1.parameter)
+                if not guard_term1_param.parameter_index == 1:
+                    continue
+                c = guard_term2.constantvalue
+                v = pred_term2.constantvalue
                 ic = ifd.mk_s_term(["ic", str(c)], [])
                 iv = ifd.mk_s_term(["ic", str(v)], [])
                 icall = ifd.mk_s_term(["cl", name], [ic])
