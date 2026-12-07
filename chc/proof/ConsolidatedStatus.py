@@ -383,7 +383,10 @@ class ConsolidatedStatus:
             except UF.CHCError:
                 return False
             return any(str(g) == str(xpred) for g in guarantees)
-        if not (xpred.is_functional or xpred.is_preserves_all_memory):
+        if not (
+                xpred.is_functional
+                or xpred.is_preserves_all_memory
+                or xpred.is_const_function):
             return False
         if not self._is_application_function(cfile, calleevid):
             return False
@@ -395,7 +398,43 @@ class ConsolidatedStatus:
             guarantees = calleefun.api.sideeffect_guarantees.values()
         except UF.CHCError:
             return False
+        if xpred.is_const_function:
+            # const (result depends on the argument values only)
+            return any(g.is_const_function for g in guarantees)
         return any(g.is_functional for g in guarantees)
+
+    def _returnsite_support(
+            self, cfile: "CFile", calleevid: int, xpred: "XPredicate"
+    ) -> Optional[List["CFunctionPO"]]:
+        """For a contract postcondition of an application function: the
+        return-site supporting proof obligations of the function for this
+        postcondition, which check it at every return (in the success
+        outcome only for a postcondition on an out-parameter of a function
+        with an error discriminator). None if there are none (the
+        postcondition is not checked, e.g., for an exported function it is
+        checked by primary proof obligations, or the predicate could not be
+        converted)."""
+        if not self._is_application_function(cfile, calleevid):
+            return None
+        calleefun = self.capp.resolve_vid_function(
+            FileVarReference(cfile.index, calleevid))
+        if calleefun is None:
+            return None
+        ifd = calleefun.cfile.interfacedictionary
+        result: List["CFunctionPO"] = []
+        nreturns = 0
+        for rs in calleefun.proofs.spos.returnsite_spos.values():
+            nreturns += 1
+            found = False
+            for (ipc, spos) in rs.spos.items():
+                if str(ifd.get_xpredicate(ipc)) == str(xpred) and len(spos) > 0:
+                    result.extend(spos)
+                    found = True
+            if not found:
+                return None
+        if nreturns == 0 or len(result) == 0:
+            return None
+        return result
 
     def _assumption_reasons(
             self, cfile: "CFile", calleevid: int, xpred: "XPredicate",
@@ -406,10 +445,15 @@ class ConsolidatedStatus:
             # established by the code of the callee (write-free)
             return
         capsupport = self._captures_support(cfile, calleevid, xpred)
+        rssupport = self._returnsite_support(cfile, calleevid, xpred)
         if capsupport is not None:
             # captures of an application function: established by its own
             # capture proof obligations
             support.extend(capsupport)
+        elif rssupport is not None:
+            # contract postcondition of an application function: checked by
+            # its return-site supporting proof obligations
+            support.extend(rssupport)
         elif self._is_application_function(cfile, calleevid):
             fixed.add("contract")
         else:
