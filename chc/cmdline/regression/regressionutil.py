@@ -422,6 +422,27 @@ def check_expectations(
                     + ", but found " + str(found))
                 break
 
+    # optional: status of supporting proof obligations, as
+    # {"function:line:predicate-name": status} (e.g., the return-site
+    # obligations of contract postconditions); every supporting proof
+    # obligation with the key must have the status
+    expectedspostatus = testspec.get("expected-spo-status", {})
+    if resultmsg.startswith("Passed") and len(expectedspostatus) > 0:
+        spostatus: Dict[str, List[str]] = {}
+        for fn in fns:
+            for spo in fn.get_spos():
+                key = (
+                    fn.name + ":" + str(spo.line) + ":" + spo.predicate_name)
+                spostatus.setdefault(key, []).append(spo.status)
+        for (k, st) in expectedspostatus.items():
+            found = spostatus.get(k, [])
+            if len(found) == 0 or any(x != st for x in found):
+                resultmsg = "Failed: status of " + k + " differs"
+                print_error(
+                    cfilename + ": status of " + k + ": expected " + st
+                    + ", but found " + str(found))
+                break
+
     # optional (analysis outputparameters): status of the candidate output
     # parameters, as {"function:parameter": status}, with status one of
     # unknown, viable, rejected, written, unaltered
