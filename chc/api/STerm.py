@@ -147,6 +147,10 @@ class STerm(InterfaceDictionaryRecord):
     def is_min_value(self) -> bool:
         return False
 
+    @property
+    def is_call_value(self) -> bool:
+        return False
+
     def get_mathml_node(self, signature: List[str]) -> ET.Element:
         return ET.Element("s-term")
 
@@ -675,6 +679,50 @@ class STMinValue(STerm):
 
     def __str__(self) -> str:
         return "min(" + str(self.term1) + ", " + str(self.term2) + ")"
+
+
+@ifdregistry.register_tag("cl", STerm)
+class STCallValue(STerm):
+    """Value returned by a (const) function called with the values of terms.
+
+    Well-formed only for a const function (its result depends only on the
+    values of its arguments), e.g., OS_GetMaxForObjectType(arg_2).
+
+    * tags[1]: name of the function
+    * args[i]: index of the i-th argument term in interface dictionary
+    """
+
+    def __init__(
+        self, ifd: "InterfaceDictionary", ixval: IT.IndexedTableValue
+    ) -> None:
+        STerm.__init__(self, ifd, ixval)
+
+    @property
+    def fname(self) -> str:
+        return self.tags[1]
+
+    @property
+    def terms(self) -> List[STerm]:
+        return [self.get_iterm(i) for i in range(len(self.args))]
+
+    @property
+    def is_call_value(self) -> bool:
+        return True
+
+    def get_mathml_node(self, signature: List[str]) -> ET.Element:
+        anode = ET.Element("apply")
+        opnode = ET.Element("call")
+        opnode.set("fname", self.fname)
+        anode.append(opnode)
+        anode.extend([t.get_mathml_node(signature) for t in self.terms])
+        return anode
+
+    def pretty(self) -> str:
+        return (
+            self.fname + "(" + ", ".join(t.pretty() for t in self.terms) + ")")
+
+    def __str__(self) -> str:
+        return self.fname + "(" + ", ".join(str(t) for t in self.terms) + ")"
 
 
 @ifdregistry.register_tag("cv", STerm)

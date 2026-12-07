@@ -122,6 +122,14 @@ class XPredicate(InterfaceDictionaryRecord):
         return False
 
     @property
+    def is_const_function(self) -> bool:
+        return False
+
+    @property
+    def is_conditional(self) -> bool:
+        return False
+
+    @property
     def is_global_address(self) -> bool:
         return False
 
@@ -551,6 +559,24 @@ class XFunctional(XPredicate):
         return "functional"
 
 
+@ifdregistry.register_tag("cfn", XPredicate)
+class XConstFunction(XPredicate):
+    """Function is const (GCC const): no side effects, and its return value
+    depends only on the values of its arguments."""
+
+    def __init__(
+            self, ifd: "InterfaceDictionary", ixval: IT.IndexedTableValue
+    ) -> None:
+        XPredicate.__init__(self, ifd, ixval)
+
+    @property
+    def is_const_function(self) -> bool:
+        return True
+
+    def __str__(self) -> str:
+        return "const-function"
+
+
 @ifdregistry.register_tag("i", XPredicate)
 class XInitialized(XPredicate):
     """Lval denoted is initialized.
@@ -811,6 +837,10 @@ class XConditional(XPredicate):
     @property
     def predicate(self) -> XPredicate:
         return self.ifd.get_xpredicate(int(self.args[1]))
+
+    @property
+    def is_conditional(self) -> bool:
+        return True
 
     def write_mathml(self, cnode: ET.Element, signature: List[str]) -> None:
         anode = ET.Element("apply")

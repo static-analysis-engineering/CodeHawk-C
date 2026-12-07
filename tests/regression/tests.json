@@ -1057,6 +1057,47 @@
                 "loop_return:index-upper-bound((*q).n,bound:10)": "open",
                 "loop_return:index-lower-bound((*q).n)": "open"
             }
+        },
+        {
+            "filename": "modulo_bound.c",
+            "description": "Unsigned e1 % e2 with a non-constant divisor (C11 6.5.5p6): 0 <= r <= e1 and r < e2 for e2 != 0, in a branch separate from e2 == 0 (undefined, 6.5.5p5, not-zero proof obligation), so that the forward-backward analysis of the basic block does not refine e2 >= 1 at the location of the not-zero proof obligation (circular). mod_param, mod_call: index bounds safe (were open); mod_too_large, mod_signed: open; unguarded, twice: not-zero(m) delegated to the api.",
+            "expected": {
+                "safe": 46,
+                "open": 5
+            },
+            "expected-api-assumptions": {"twice": ["not-zero(m)"], "unguarded": ["not-zero(m)"]},
+            "expected-po-status": {
+                "mod_param:index-upper-bound((x % m):unsigned int,bound:16)": "safe",
+                "mod_call:index-upper-bound((x % m):unsigned int,bound:16)": "safe",
+                "mod_too_large:index-upper-bound((x % m):unsigned int,bound:8)": "open",
+                "unguarded:not-zero(m)": "safe"
+            }
+        },
+        {
+            "filename": "contract_post_call_term.c",
+            "description": "Issue 105 (cluster A step 2): __chkc_post__(chkc_arg(3)->obj_idx < get_max(chkc_arg(1))) with __chkc_error_returns_ne__(0) on functions defined in the file. Callee: value-constraint (r != 0) || (post) at every return; error returns discharged by the returned value, success returns by a bound below the result of a call of the const function get_max with the same unmodified formal (by_id_ok, the second return of by_id_badreturn: safe; no bound, other type, modified formal, success on the error path, non-const get_lim, unknown return value: open). Callers: the bound holds in the success outcome (call-post-value): use_ok safe (get_max(TYPE_SEM) == 20 from the evaluated case guarantees), use_unchecked and use_task (bound 64) open. guarded_mod: unsigned m != 0 translated as m >= 1, not-zero(m) safe.",
+            "expected": {
+                "safe": 139,
+                "open": 4
+            },
+            "expected-po-status": {
+                "use_ok:index-upper-bound(token.obj_idx,bound:20)": "safe",
+                "use_unchecked:index-upper-bound(token.obj_idx,bound:20)": "open",
+                "use_task:index-upper-bound(token.obj_idx,bound:20)": "open",
+                "guarded_mod:not-zero(m)": "safe"
+            },
+            "expected-spo-status": {
+                "by_id_ok:36:value-constraint": "safe",
+                "by_id_ok:38:value-constraint": "safe",
+                "by_id_nobound:48:value-constraint": "safe",
+                "by_id_nobound:50:value-constraint": "open",
+                "by_id_othertype:62:value-constraint": "open",
+                "by_id_modified:76:value-constraint": "open",
+                "by_id_badreturn:86:value-constraint": "open",
+                "by_id_badreturn:88:value-constraint": "safe",
+                "by_id_nonconst:100:value-constraint": "open",
+                "by_id_rc:110:value-constraint": "open"
+            }
         }
     ]
 }

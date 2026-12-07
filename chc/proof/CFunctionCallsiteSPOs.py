@@ -28,9 +28,10 @@
 # ------------------------------------------------------------------------------
 """Supporting proof obligations related to a single call site."""
 
+import re
 import xml.etree.ElementTree as ET
 
-from typing import Callable, Dict, List, Optional, TYPE_CHECKING
+from typing import Callable, cast, Dict, List, Optional, TYPE_CHECKING
 
 import chc.util.xmlutil as UX
 
@@ -49,7 +50,9 @@ import chc.util.fileutil as UF
 from chc.util.loggingutil import chklogger
 
 if TYPE_CHECKING:
-    from chc.api.XPredicate import XPredicate
+    from chc.api.ApiParameter import APFormal
+    from chc.api.STerm import STArgValue, STNumConstant
+    from chc.api.XPredicate import XPredicate, XConditional, XRelationalExpr
     from chc.app.CContext import ProgramContext, CfgContext
     from chc.app.CContextDictionary import CContextDictionary
     from chc.app.CExp import CExp
@@ -535,6 +538,28 @@ class CFunctionCallsiteSPOs:
             iipc = self.cfile.interfacedictionary.index_xpredicate(p)
             if iipc not in newassumes:
                 newassumes.append(iipc)
+        # call terms f(..) in the postconditions of the callee, including
+        # those of its declaration in this file (attributes, as used by the
+        # analyzer for an external function): the values of f for constant
+        # arguments, as ground facts f(c) == v
+        texts = [str(p) for p in posts]
+        xcontract = self.cfile.externalcontracts.contracts.get(calleefun.name)
+        if xcontract is not None:
+            texts.extend(xcontract.postconditions)
+        # the postconditions checked at the return sites of the callee
+        # (attribute contract of a function defined in the caller's file)
+        try:
+            cifd = calleefun.cfile.interfacedictionary
+            for rs in calleefun.proofs.spos.returnsite_spos.values():
+                for ipc in rs.spos:
+                    texts.append(str(cifd.get_xpredicate(ipc)))
+        except UF.CHCError as e:
+            chklogger.logger.info(
+                "No return-site postconditions of %s: %s",
+                calleefun.name, str(e))
+        for iipc in self._const_function_facts(texts):
+            if iipc not in newassumes:
+                newassumes.append(iipc)
         if sorted(newassumes) != sorted(self.postassumes):
             chklogger.logger.info(
                 "Distribute postconditions of %s to call site in %s: %s",
@@ -542,6 +567,76 @@ class CFunctionCallsiteSPOs:
                 self.cfun.name,
                 ", ".join(str(p) for p in posts))
         self.postassumes[:] = newassumes
+
+    def _const_function_facts(self, texts: List[str]) -> List[int]:
+        """Ground facts f(c) == v, indexed in this file's interface
+        dictionary, for each function f whose name appears applied in texts
+        (f(...)), that is an application function with one parameter, is
+        const (const-function side-effect guarantee: its result depends only
+        on its argument), and has the postcondition guarantees
+        implies(arg_1 == c, return == v) (inferred by evaluation of f for the
+        case constants of a switch). Only for a const function is a call term
+        f(t) well-formed (one value, independent of state and time)."""
+
+        names = set()
+        for t in texts:
+            names.update(re.findall(r"([A-Za-z_][A-Za-z0-9_]*)\(", t))
+        result: List[int] = []
+        ifd = self.cfile.interfacedictionary
+        for name in sorted(names):
+            # the definition of f in the application (the declaration of f
+            # need not be in this file: CIL removes unused declarations);
+            # skipped if not unique (static functions with the same name)
+            defs = [
+                cf.get_function_by_name(name)
+                for cf in self.cfile.capp.cfiles
+                if cf.has_function_by_name(name)]
+            if len(defs) != 1:
+                continue
+            fn = defs[0]
+            try:
+                sideeffects = fn.api.sideeffect_guarantees.values()
+                guarantees = fn.api.postcondition_guarantees.values()
+            except UF.CHCError:
+                continue
+            if not any(g.is_const_function for g in sideeffects):
+                continue
+            if len(fn.formals) != 1:
+                continue
+            for g in guarantees:
+                if not g.is_conditional:
+                    continue
+                g = cast("XConditional", g)
+                guard = g.guard
+                pred = g.predicate
+                if not (guard.is_relational_expr and pred.is_relational_expr):
+                    continue
+                guard = cast("XRelationalExpr", guard)
+                pred = cast("XRelationalExpr", pred)
+                if guard.op != "eq" or pred.op != "eq":
+                    continue
+                if not (guard.term1.is_arg_value
+                        and guard.term2.is_num_constant
+                        and pred.term1.is_return_value
+                        and pred.term2.is_num_constant):
+                    continue
+                guard_term1 = cast("STArgValue", guard.term1)
+                guard_term2 = cast("STNumConstant", guard.term2)
+                pred_term2 = cast("STNumConstant", pred.term2)
+                if not guard_term1.parameter.is_formal:
+                    continue
+                guard_term1_param = cast("APFormal", guard_term1.parameter)
+                if not guard_term1_param.parameter_index == 1:
+                    continue
+                c = guard_term2.constantvalue
+                v = pred_term2.constantvalue
+                ic = ifd.mk_s_term(["ic", str(c)], [])
+                iv = ifd.mk_s_term(["ic", str(v)], [])
+                icall = ifd.mk_s_term(["cl", name], [ic])
+                ifact = ifd.mk_xpredicate(["x", "eq"], [icall, iv])
+                if ifact not in result:
+                    result.append(ifact)
+        return result
 
     def distribute_sideeffect_guarantees(self) -> None:
         """Add the side-effect guarantees of the callee to the side-effect
@@ -553,7 +648,9 @@ class CFunctionCallsiteSPOs:
         only return sinks are open (ret), the callers' proof obligations that
         use them depend on them; and functional (XFunctional, modifies
         nothing) for a write-free function (a syntactic check, which does not
-        change over the rounds); and preserves-value of a location addressed
+        change over the rounds); const-function for a write-free function
+        whose result depends only on its arguments (also syntactic); and
+        preserves-value of a location addressed
         by an argument, inferred from the invariants at all return statements
         of the callee. Captures are a side effect (a property of the
         execution), not a postcondition on the state after the call.
@@ -574,7 +671,11 @@ class CFunctionCallsiteSPOs:
                 "No guarantees distributed from %s: %s", calleefun.name, str(e))
             return
         for g in guarantees:
-            if g.is_captures or g.is_functional or g.is_preserves_value:
+            if (
+                    g.is_captures
+                    or g.is_functional
+                    or g.is_const_function
+                    or g.is_preserves_value):
                 iipc = self.cfile.interfacedictionary.index_xpredicate(g)
                 if iipc not in self.sideassumes:
                     chklogger.logger.info(
