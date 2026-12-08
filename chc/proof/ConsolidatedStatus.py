@@ -195,8 +195,9 @@ standard_library_headers: FrozenSet[str] = frozenset([
     "stdlib", "string", "time", "wchar", "wctype",
     # POSIX.1-2017
     "crypt", "dirent", "dlfcn", "fcntl", "getopt", "grp", "in", "inet",
-    "mman", "netdb", "poll", "pthread", "pwd", "regex", "resource", "select",
-    "socket", "stat", "syslog", "uio", "unistd", "wait",
+    "mman", "mqueue", "netdb", "poll", "pthread", "pwd", "regex", "resource",
+    "sched", "select", "semaphore", "socket", "stat", "statvfs", "syslog",
+    "uio", "unistd", "wait",
     # compiler builtins (part of the implementation)
     "builtins"])
 
@@ -501,6 +502,13 @@ class ConsolidatedStatus:
             for cfun in cfile.get_functions():
                 for (header, fname) in cfun.api.library_calls:
                     self._libheaders[fname] = header
+                    # a function without a library summary that has a
+                    # contract (e.g. from header attributes such as nonnull
+                    # or nothrow) is not reported missing by the analyzer,
+                    # but it is not part of the analyzer's model of C either
+                    spec = cfile.externalcontracts.specification(fname)
+                    if spec["status"] not in ["summary", "not-recorded"]:
+                        self._unsummarized.add(fname)
                 for m in cfun.api.missing_summaries:
                     self._unsummarized.add(m.split("/")[-1])
         origins: Dict[POKey, Set[FnKey]] = {}
