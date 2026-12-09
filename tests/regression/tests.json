@@ -309,7 +309,7 @@
             "filename": "library_write_sideeffects.c",
             "description": "Issue 42: library summaries now list a block-write side effect for every pointer the function writes (58 summaries had a deref-write precondition but no write side effect; memset, read, time recorded the write only as initialization; strtok was marked functional; sscanf had no formatted-input; ioctl had no parameters): previously the written object kept its value and index-upper-bound(x) was safe with x == 0 in the nine write_* functions (now open). A block write through a null pointer, an absent variadic argument, or a non-pointer argument has no effect (guarded_args: safe). initialized(buf[0]) after buf[0] = 0; snprintf(buf, ..) is safe (the byte-sequence violation rule of the initialized checker was removed). write_strtok: null-terminated(buf) and its dependent bound proven from buf[3] = 0 (element values of an address-taken array, 2026-12-03)",
             "expected": {
-                "safe": 263,
+                "safe": 267,
                 "open": 31,
                 "implementation-defined": 4
             }
@@ -615,10 +615,10 @@
         },
         {
             "filename": "outparam_postconditions.c",
-            "description": "Issue 73: out-parameter postconditions with an error discriminator (framed as library-summary postconditions / error-postconditions, mutually exclusive outcomes). chkc_initializes(i) makes the scalar leaves of *arg i initialized (post-initialized symbol); with chkc_error_returns_lt/eq(c) only in the success outcome, resolved against the interval of the call's return-value variable at the proof obligation. Proven (contract): use_checked, use_checked_ge, use_val (unconditional), use_eq_zero, use_nested (2). Open: use_unchecked (error outcome not excluded), use_error (error branch), use_plain (no postcondition), use_reassigned (status overwritten: the condition is on the return value, not on the status variable), use_eq (!= -1 not expressible as an interval), use_join (imprecise: the path without the call leaves the return value unconstrained), use_join_error, use_loop, use_prior_partial (initialized before the call on one path only), and 2 arithmetic proof obligations in use_nested. Error outcome: the location keeps its state before the call (copied into a prior-state augmentation variable at the call): use_prior (initialized at declaration, status ignored, as in the cFE *_VerifyCmdLength functions) is proven locally",
+            "description": "Issue 73: out-parameter postconditions with an error discriminator (framed as library-summary postconditions / error-postconditions, mutually exclusive outcomes). chkc_initializes(i) makes the scalar leaves of *arg i initialized (post-initialized symbol); with chkc_error_returns_lt/eq(c) only in the success outcome, resolved against the interval of the call's return-value variable at the proof obligation. Proven (contract): use_checked, use_checked_ge, use_val (unconditional), use_eq_zero, use_nested (2), use_eq and use_join (issue 112: the success outcome is established at the branch on the return value, before the join). Open: use_unchecked (error outcome not excluded), use_error (error branch), use_plain (no postcondition), use_reassigned (status overwritten: the condition is on the return value, not on the status variable), use_join_error, use_loop, use_prior_partial (initialized before the call on one path only), and 2 arithmetic proof obligations in use_nested. Error outcome: the location keeps its state before the call (copied into a prior-state augmentation variable at the call): use_prior (initialized at declaration, status ignored, as in the cFE *_VerifyCmdLength functions) is proven locally",
             "expected": {
-                "safe": 168,
-                "open": 11
+                "safe": 170,
+                "open": 9
             }
         },
         {
@@ -678,29 +678,29 @@
         },
         {
             "filename": "array_static_param.c",
-            "description": "Issue #80, analyzer issues: array parameters T a[static N] (C11 6.7.6.3p7) give the preconditions not-null(a) and buffer(a, N * sizeof(T)); first4(b) and lastn(3, b) (2-element array) are buffer violations, first4(c) and lastn(2, b) are safe, plain4(b) (no static) gets no buffer proof obligation",
+            "description": "Issue #80, analyzer issues: array parameters T a[static N] (C11 6.7.6.3p7) give the preconditions not-null(a) and buffer(a, N * sizeof(T)); first4(b) and lastn(3, b) (2-element array) are buffer and ptr-upper-bound (bytes, issue 110) violations, first4(c) and lastn(2, b) are safe, plain4(b) (no static) gets no buffer proof obligation",
             "expected": {
                 "safe": 89,
                 "open": 8
             },
             "expected-spo": {
-                "safe": 7,
+                "safe": 9,
                 "open": 5,
-                "violation": 2
+                "violation": 4
             }
         },
         {
             "filename": "array_static_param_callee.c",
-            "description": "Issue #80, analyzer issues (callee side): the precondition buffer(a, N * sizeof(T)) of an array parameter declared T a[static N] discharges accesses within the declared size (read3: a[3], readn: a[n - 1] against size n * 4) without new api assumptions; read4 (a[4]) is delegated, not a violation (the declared size is a lower bound); readp3 (no static) is delegated",
+            "description": "Issue #80, analyzer issues (callee side): the precondition buffer(a, N * sizeof(T)) (byte size: also registered as ptr-upper-bound(a, N * sizeof(T), char), issue 110) of an array parameter declared T a[static N] discharges accesses within the declared size (read3: a[3], readn: a[n - 1] against size n * 4) without new api assumptions; read4 (a[4]) is delegated, not a violation (the declared size is a lower bound); readp3 (no static) is delegated",
             "expected": {
                 "safe": 55,
                 "open": 4
             },
             "expected-api-assumptions": {
-                "read3": ["not-null(a)", "buffer(a,size:16)"],
-                "read4": ["not-null(a)", "buffer(a,size:16)", "ptr-upper-bound-deref(a, 4, op:indexpi, typ: int)"],
+                "read3": ["not-null(a)", "buffer(a,size:16)", "ptr-upper-bound(a, 16, op:pluspi, typ: char)"],
+                "read4": ["not-null(a)", "buffer(a,size:16)", "ptr-upper-bound(a, 16, op:pluspi, typ: char)", "ptr-upper-bound-deref(a, 4, op:indexpi, typ: int)"],
                 "readp3": ["not-null(a)", "ptr-upper-bound-deref(a, 3, op:indexpi, typ: int)"],
-                "readn": ["not-null(a)", "buffer(a,size:(n * 4):int)", "int-underflow(n, 1, op:minusa, ikind: iint)", "ptr-lower-bound(a, (n - 1):int, op:indexpi, typ: int)"]
+                "readn": ["not-null(a)", "buffer(a,size:(n * 4):int)", "ptr-upper-bound(a, (n * 4):int, op:pluspi, typ: char)", "int-underflow(n, 1, op:minusa, ikind: iint)", "ptr-lower-bound(a, (n - 1):int, op:indexpi, typ: int)"]
             }
         },
         {
@@ -741,7 +741,7 @@
                 "lib_strtol": ["arg:open"]
             },
             "description": "Issue #79, analyzer issues, design captures(i, C) step 3: capture proof obligations at call arguments and stored call results use the captures of the callee from library summaries (memcpy ret/none, strlen none, strtol all) and declaration attributes (chkc_captures_none/_ret/_all, Clang noescape); ret with an integer return type is open (exposure); indirect and undeclared callees open; g = memcpy(p, s, 4) is a violation (memcpy returns its first argument)",
-            "expected": {"safe": 114, "open": 10},
+            "expected": {"safe": 115, "open": 10},
             "expected-spo": {"safe": 10, "open": 6, "violation": 1}
         },
         {
@@ -828,7 +828,7 @@
         {
             "filename": "summary_postconditions.c",
             "description": "Issue #78 step 2, analyzer issues: library-summary initialized / initialized-range / allocation-base moved from the side effects to the postconditions, so an out-parameter postcondition holds only in the success outcome when the summary has an error discriminator (stat: zero-negone, error iff return == -1, field st_mode; time: error iff return == -1; writes-errno is not a discriminator). Proven (contract): stat_checked (st.st_mode), time_checked (t). Open: stat_unchecked and time_unchecked (error outcome not excluded; previously the side effect made st.st_mode initialized unconditionally, unsound on failure), stat_other_field (only st_mode is stated); the other open proof obligations are preconditions of stat on path, no-capture of path, and casts",
-            "expected": {"safe": 58, "open": 13}
+            "expected": {"safe": 63, "open": 13}
         },
         {
             "filename": "formatted_input_conditional.c",
@@ -941,7 +941,7 @@
         {
             "filename": "summary_setbuf.c",
             "description": "Summary setbuf (C11 7.21.5.5): the length of deref-write-null(buf) was <ci>512</ci>, read as a name (named constant \"512\", not a number) and not the value of BUFSIZ; now the named constant BUFSIZ (defined by the C library, at least 256, C11 7.21.2p7). The ptr-upper-bound obligations of sb_bufsiz and sb_small stay open until BUFSIZ has a value for the target library; sb_null: no not-null obligation. Other open: initialized(*f) (FILE is opaque) in all three, and no-overlap(buf, f) in sb_bufsiz and sb_small (static array vs parameter FILE *)",
-            "expected": {"safe": 39, "open": 7}
+            "expected": {"safe": 42, "open": 7}
         },
         {
             "filename": "initialized_range_padding.c",
@@ -951,7 +951,7 @@
         {
             "filename": "initialized_range_bytes.c",
             "description": "Analyzer issue #88(b): the length of initialized-range is a number of bytes (user decision 2026-12-03). Generator: an index-size precondition length (element count) gives initialized-range(dest, len * sizeof(T)) (poll: len (2 * 8)). Checker: a stack array is fully initialized only if the initialization length in bytes covers arraylen * sizeof(elem) bytes; before, it was compared with arraylen, the number of elements, which was unsound for non-char arrays. Now open (were proven): int_partial (memset 10 of 40 bytes of int a[10]), poll_partial (memset 8 of 16 bytes of struct pollfd fds[2]). Proven: int_full (40 bytes), poll_elements (16 bytes). Literal memset lengths: the initialized-range fact is only recorded for a constant integer length (memset(a, 0, sizeof(a)) gives no fact)",
-            "expected": {"safe": 91, "open": 2}
+            "expected": {"safe": 94, "open": 2}
         },
         {
             "filename": "initialized_range_sizeof.c",
@@ -979,7 +979,7 @@
         {
             "filename": "no_overlap_same_variable.c",
             "description": "Analyzer issue #97: no-overlap of two addresses of the same variable is decided by their offsets (before: always a violation, worded as stack variable also for globals; cFS OSAL sigprocmask(SIG_SETMASK, &POSIX_GlobalVars.MaximumSigMask, &POSIX_GlobalVars.NormalSigMask)). Safe: distinct struct members (members_global, members_local; C11 6.7.2.1p15), distinct constant indices (const_elements), distinct variables. Violation: same location (same_location, memcpy(buf, buf, 4)). Open: variable indices (var_elements), union members (union_members)",
-            "expected": {"safe": 232, "open": 8, "violation": 1}
+            "expected": {"safe": 236, "open": 8, "violation": 1}
         },
         {
             "filename": "summary_dlsym.c",
@@ -1097,6 +1097,62 @@
                 "by_id_badreturn:88:value-constraint": "safe",
                 "by_id_nonconst:100:value-constraint": "open",
                 "by_id_rc:110:value-constraint": "open"
+            }
+        },
+        {
+            "filename": "memchr_c23.c",
+            "description": "Finding O8: memchr reads sequentially and stops at the first match (C23 7.26.5.2p2). Summary preconditions guarded by the value of c (implies with a comparison guard, evaluated on constant arguments at the call): c == 0 needs deref-read(s, min(n, ntp(s)+1)), c != 0 needs deref-read(s, n); c not constant: both. A string literal shorter than n is safe for c == 0 (directly and through the min-length ptr-upper-bound delegated by an OS_strnlen-like wrapper), a violation for a nonzero constant c and for an unknown c. Open: initialized-range with the min length in the wrapper (not delegated: parameter memory is not an exclusive reference, issue 109)",
+            "expected": {
+                "safe": 93,
+                "open": 5,
+                "violation": 4
+            },
+            "expected-api-assumptions": {
+                "my_strnlen": ["not-null(s)", "ptr-upper-bound(s, cnapp(min(maxlen,(cnapp(ntp(s) + 1):int), op:pluspi, typ: char)"]
+            }
+        },
+        {
+            "filename": "bounded_string_arg.c",
+            "description": "OSAL outward spec: __chkc_bounded_string_arg__(i, n) = initialized-range and ptr-upper-bound of argument i with length min(n, ntp(arg i)+1) (strnlen-like read). Call sites: a string literal is safe; a 20-character field is safe for ptr-upper-bound (initialized-range open: field contents unknown); a parameter is delegated with the min length. Exported get_len (declared nonnull + bounded string, body memchr(s, 0, 20)): its declared preconditions are registered expanded (ptr-upper-bound and initialized-range of s), and the delegated ptr-upper-bound(s, min((size_t)20, ntp(s)+1), char) is covered by the declared one (constant casts and qualifiers ignored), not a missing precondition. Bound given by an argument (chkc_arg(2), OS_strnlen): my_strnlen covers memchr(s, 0, maxlen); call site with sizeof(field) safe for ptr-upper-bound. Open: initialized-range in get_len (parameter memory is not an exclusive reference, issue 109)",
+            "expected": {
+                "safe": 116,
+                "open": 14
+            },
+            "expected-verification": {
+                "missing-precondition": 0,
+                "exported-functions": 2
+            },
+            "expected-api-assumptions": {
+                "call_param": ["not-null(p)", "ptr-upper-bound(p, cnapp(min(20,(cnapp(ntp(p) + 1):int), op:pluspi, typ: char[const: ,pconst: ])"]
+            }
+        },
+        {
+            "filename": "access_single_object.c",
+            "description": "access(mode, i) without size-index = one object of the referenced type (gcc), unknown extent for void *. Call sites of get_info: ptr-upper-bound(p, 1, struct info) safe for a local struct and the last array element, not for a 4-byte buffer; fill_void (void *): no ptr-upper-bound. Exported my_stat: memset(p, 0, sizeof(struct info)) covered by the declared one-object extent (bytes compared), no missing precondition",
+            "expected": {
+                "safe": 37,
+                "open": 2,
+                "violation": 1
+            },
+            "expected-verification": {
+                "missing-precondition": 0,
+                "exported-functions": 1
+            }
+        },
+        {
+            "filename": "postcondition_entry_value.c",
+            "description": "Issue 111: return-site postconditions are instantiated with the entry value of formals that may be modified (initial-value term). keep_entry (r = n; n = 0; return r) proves return <= n against the entry value; grow (n = n + 10; return n) is not proven (was n <= n); return 0 under n > 1000 proven by the lower bound of the initial value; unmodified formal instantiated with itself; strnlen_like (OS_strnlen pattern) open",
+            "expected": {
+                "safe": 40,
+                "open": 7
+            }
+        },
+        {
+            "filename": "outparam_error_branch.c",
+            "description": "Issue 112: success-only out-parameter postcondition (error_returns_lt(0) + initializes) resolved at a branch on the return value before the join (cFE CFE_ES_LoadModule pattern): load_reset, load_eq, load_direct, load_ge proven (established symbol); load_no_reset (error path leaves the location uninitialized) open",
+            "expected": {
+                "safe": 75,
+                "open": 1
             }
         }
     ]

@@ -149,7 +149,7 @@ unsigned int use_loop(const void *msg, int n) {
 /* out-argument not of the form &lval: not covered */
 unsigned int use_ptr(const void *msg, msgid_t *p) {
   if (get_id(msg, p) < 0) return 0;
-  return p->Value;          /* open (external memory) */
+  return p->Value;
 }
 
 /* initialized before the call, status ignored (cFE *_VerifyCmdLength):
